@@ -22,7 +22,7 @@
     "js-yaml": "^5.5.0",
     "oidc-client-ts": "^3.5.0",
     "vue": "^3.5.45",
-    "vue-chartjs": "^5.3.4",
+    "vue-chartjs": "^5.3.7",
     "vue-mermaid-string": "^8.0.2",
     "vue-router": "^5.5.0",
     "vuetify": "^4.3.3"
