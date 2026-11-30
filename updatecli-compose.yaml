@@ -1,14 +1,7 @@
 name: Default policy
 
-valuesinline:
-  scm:
-    enabled: true
-    user: updatecli-bot
-    email: updatecli-bot@updatecli.io
-    owner: updatecli
-    repository: udash-front
-    username: "updatecli-bot"
-    branch: main
+values:
+  - updatecli/values.d/scm.yaml
 
 policies:
   - name: Update Updatecli policies

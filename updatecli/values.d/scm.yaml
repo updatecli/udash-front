@@ -1,8 +1,15 @@
+# Git hosting settings shared by every policy and local pipeline.
+#
+# No token here: Updatecli reads it from the environment.
+#   - CI uses the Updatecli bot GitHub App: UPDATECLI_GITHUB_APP_CLIENT_ID,
+#     UPDATECLI_GITHUB_APP_PRIVATE_KEY and UPDATECLI_GITHUB_APP_INSTALLATION_ID.
+#   - Locally, export UPDATECLI_GITHUB_TOKEN (or GITHUB_TOKEN).
 scm:
   enabled: true
+  kind: github
+  owner: updatecli
+  repository: udash-front
+  branch: main
   user: updatecli-bot
   email: updatecli-bot@updatecli.io
-  owner: updatecli
-  repository: website
   username: "updatecli-bot"
-  branch: master
