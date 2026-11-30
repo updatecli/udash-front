@@ -11,7 +11,7 @@ policies:
 
   - name: Update Updatecli policies
     id: updatecli-policies
-    policy: ghcr.io/updatecli/policies/updatecli/autodiscovery:0.9.0@sha256:67026697434a99f6e01a662caa662e8ed02e39e8abf8f7399ab673d113abb360
+    policy: ghcr.io/updatecli/policies/autodiscovery/updatecli:0.12.0@sha256:6b53297d62350862ce1205fc183539c985464b97678404f7da9c133a442b0576
     valuesinline:
       pipelineid: updatecli-policies
       pipeline:
@@ -21,7 +21,7 @@ policies:
 
   - name: NPM autodiscovery
     id: npm
-    policy: ghcr.io/updatecli/policies/npm/autodiscovery:0.13.0@sha256:a6ae41383d6e0ebd8a139b44f441134b9a6e881aa30393e1298529d73df27d83
+    policy: ghcr.io/updatecli/policies/autodiscovery/npm:0.15.0@sha256:bc234ac791a29291b708a870a578c1d18e8f18faf5d421ebdacea2f50a75563c
     valuesinline:
       pipelineid: npm
       automerge: true
@@ -31,7 +31,7 @@ policies:
 
   - name: NPM vulnerability
     id: npm-vulnerability
-    policy: ghcr.io/updatecli/policies/npm/autodiscovery:0.13.0@sha256:a6ae41383d6e0ebd8a139b44f441134b9a6e881aa30393e1298529d73df27d83
+    policy: ghcr.io/updatecli/policies/autodiscovery/npm:0.15.0@sha256:bc234ac791a29291b708a870a578c1d18e8f18faf5d421ebdacea2f50a75563c
     valuesinline:
       pipelineid: npm-vulnerability
       groupby: individual
