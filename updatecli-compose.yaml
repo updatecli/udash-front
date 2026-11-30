@@ -123,3 +123,6 @@ policies:
           policy: scaffold
           monitor: active
           release: "updatecli"
+
+# The Dockerfile base images (node:lts-alpine, nginx:stable-alpine) are left
+# on floating tags on purpose, so no Dockerfile policy is configured.
