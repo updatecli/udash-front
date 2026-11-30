@@ -4,16 +4,13 @@ values:
   - updatecli/values.d/scm.yaml
 
 policies:
+  - name: Local pipelines
+    id: local
+    config:
+      - updatecli/updatecli.d/
+
   - name: Update Updatecli policies
     policy: ghcr.io/updatecli/policies/updatecli/autodiscovery:0.9.0@sha256:67026697434a99f6e01a662caa662e8ed02e39e8abf8f7399ab673d113abb360
-    valuesinline:
-      pipeline:
-        labels:
-          ecosystem: "updatecli"
-          monitor: active
-
-  - name: Handle Updatecli version in GitHub action
-    policy: ghcr.io/updatecli/policies/updatecli/githubaction:0.10.0@sha256:666a807c7e1f260fa3d9357fd2b60c57f5dedbd6f29f97b6f82d882ed4058608
     valuesinline:
       pipeline:
         labels:
@@ -44,8 +41,16 @@ policies:
           vulnerability: minhigh
           monitor: active
 
+  # The scaffolded Updatecli workflows are skipped: the scaffold entry below
+  # owns them and pins their actions itself.
   - name: Handle GitHub action version update
     policy: ghcr.io/updatecli/policies/autodiscovery/githubaction:0.5.0@sha256:7dd97c132950994dc3fb89e0bc77037358e9168d8e6980705b2a06e444270626
+    valuesinline:
+      spec:
+        ignore:
+          - path: .github/workflows/updatecli.yaml
+          - path: .github/workflows/updatecli_test.yaml
+          - path: .github/workflows/updatecli_update.yaml
 
   - name: Handle Nodejs version in githubaction
     policy: ghcr.io/updatecli/policies/nodejs/githubaction:0.12.0@sha256:9bd7725a2f31dc104bb8086458febb7fce9d66347dff560ba3d45053d97d9b19
@@ -53,6 +58,9 @@ policies:
       versionpattern: "~24"
       automerge: false
 
+  # Writes updatecli.yaml, updatecli_test.yaml and updatecli_update.yaml, and
+  # keeps their Updatecli version and action pins current. Edit the workflows
+  # through these values: hand edits are reverted on the next run.
   - name: Configure Updatecli workflows
     id: updatecli
     policy: ghcr.io/updatecli/policies/updatecli/githubaction/scaffold:0.3.0@sha256:fd4a504b762f5b6493947985759f8be93f9bfc22175cddbdd4a41e77fc03b414
@@ -74,3 +82,4 @@ policies:
           ecosystem: "updatecli"
           policy: scaffold
           monitor: active
+          release: "updatecli"
