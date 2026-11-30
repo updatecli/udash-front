@@ -1,0 +1,48 @@
+# The scaffold policy does not manage updatecli_release.yaml, so this
+# pipeline keeps the Updatecli version it installs current.
+name: "deps(updatecli): bump Updatecli in the release workflow"
+pipelineid: updatecli-release-workflow
+
+labels:
+  ecosystem: "updatecli"
+  monitor: active
+  release: "updatecli"
+
+scms:
+  default:
+    kind: github
+    spec:
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      username: '{{ .scm.username }}'
+
+actions:
+  default:
+    kind: github/pullrequest
+    scmid: default
+    spec:
+      labels:
+        - dependencies
+
+sources:
+  updatecli:
+    name: Get latest Updatecli release
+    kind: githubrelease
+    spec:
+      owner: updatecli
+      repository: updatecli
+      versionfilter:
+        kind: semver
+
+targets:
+  release-workflow:
+    name: 'Bump Updatecli to {{ source "updatecli" }} in updatecli_release.yaml'
+    kind: yaml
+    scmid: default
+    sourceid: updatecli
+    spec:
+      file: .github/workflows/updatecli_release.yaml
+      key: $.jobs.updatecli.steps[1].with.version

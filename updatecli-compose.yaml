@@ -1,45 +1,70 @@
-name: Default policy
+name: udash-front
 
-valuesinline:
-  scm:
-    enabled: true
-    user: updatecli-bot
-    email: updatecli-bot@updatecli.io
-    owner: updatecli
-    repository: udash-front
-    username: "updatecli-bot"
-    branch: main
+values:
+  - updatecli/values.d/scm.yaml
 
 policies:
+  - name: Local pipelines
+    id: local
+    config:
+      - updatecli/updatecli.d/
+
   - name: Update Updatecli policies
-    policy: ghcr.io/updatecli/policies/updatecli/autodiscovery:0.9.0@sha256:67026697434a99f6e01a662caa662e8ed02e39e8abf8f7399ab673d113abb360
+    id: updatecli-policies
+    policy: ghcr.io/updatecli/policies/autodiscovery/updatecli:0.12.0@sha256:6b53297d62350862ce1205fc183539c985464b97678404f7da9c133a442b0576
     valuesinline:
+      pipelineid: updatecli-policies
       pipeline:
         labels:
           ecosystem: "updatecli"
           monitor: active
 
-  - name: Handle Updatecli version in GitHub action
-    policy: ghcr.io/updatecli/policies/updatecli/githubaction:0.10.0@sha256:666a807c7e1f260fa3d9357fd2b60c57f5dedbd6f29f97b6f82d882ed4058608
+  # Patch and minor npm updates, merged automatically once CI passes.
+  # Package.json ranges are ignored so the tracks below choose the versions.
+  # Tracks need Updatecli 0.125.0 or later.
+  - name: NPM dependencies
+    id: npm
+    policy: ghcr.io/updatecli/policies/autodiscovery/npm:0.15.0@sha256:bc234ac791a29291b708a870a578c1d18e8f18faf5d421ebdacea2f50a75563c
     valuesinline:
-      pipeline:
-        labels:
-          ecosystem: "updatecli"
-          monitor: active
-
-  - name: NPM autodiscovery
-    policy: ghcr.io/updatecli/policies/npm/autodiscovery:0.13.0@sha256:a6ae41383d6e0ebd8a139b44f441134b9a6e881aa30393e1298529d73df27d83
-    valuesinline:
+      pipelineid: npm
       automerge: true
       groupby: individual
       spec:
         ignoreversionconstraints: true
+        ignore:
+          # eslint 9.x is deprecated on npm, so patch and minor updates find
+          # no version and fail. Remove once eslint 10 (npm-major) is merged.
+          - packages:
+              eslint: ""
+        tracks:
+          - name: patch
+            versionfilter:
+              kind: semver
+              pattern: patch
+          - name: minor
+            versionfilter:
+              kind: semver
+              pattern: minoronly
+
+  # Major npm updates often need code changes, so they wait for a review.
+  - name: NPM major updates
+    id: npm-major
+    policy: ghcr.io/updatecli/policies/autodiscovery/npm:0.15.0@sha256:bc234ac791a29291b708a870a578c1d18e8f18faf5d421ebdacea2f50a75563c
+    valuesinline:
+      pipelineid: npm-major
+      automerge: false
+      groupby: individual
+      spec:
+        ignoreversionconstraints: true
+        versionfilter:
+          kind: semver
+          pattern: majoronly
 
   - name: NPM vulnerability
-    id: npm_vulnerability
-    policy: ghcr.io/updatecli/policies/npm/autodiscovery:0.13.0@sha256:a6ae41383d6e0ebd8a139b44f441134b9a6e881aa30393e1298529d73df27d83
+    id: npm-vulnerability
+    policy: ghcr.io/updatecli/policies/autodiscovery/npm:0.15.0@sha256:bc234ac791a29291b708a870a578c1d18e8f18faf5d421ebdacea2f50a75563c
     valuesinline:
-      pipelineid: "npm/vulnerability"
+      pipelineid: npm-vulnerability
       groupby: individual
       spec:
         vulnerability:
@@ -51,19 +76,35 @@ policies:
           vulnerability: minhigh
           monitor: active
 
+  # The scaffolded Updatecli workflows are skipped: the scaffold entry below
+  # owns them and pins their actions itself.
   - name: Handle GitHub action version update
+    id: githubaction
     policy: ghcr.io/updatecli/policies/autodiscovery/githubaction:0.5.0@sha256:7dd97c132950994dc3fb89e0bc77037358e9168d8e6980705b2a06e444270626
+    valuesinline:
+      pipelineid: githubaction
+      spec:
+        ignore:
+          - path: .github/workflows/updatecli.yaml
+          - path: .github/workflows/updatecli_test.yaml
+          - path: .github/workflows/updatecli_update.yaml
 
   - name: Handle Nodejs version in githubaction
+    id: nodejs
     policy: ghcr.io/updatecli/policies/nodejs/githubaction:0.12.0@sha256:9bd7725a2f31dc104bb8086458febb7fce9d66347dff560ba3d45053d97d9b19
     valuesinline:
+      pipelineid: nodejs
       versionpattern: "~24"
       automerge: false
 
+  # Writes updatecli.yaml, updatecli_test.yaml and updatecli_update.yaml, and
+  # keeps their Updatecli version and action pins current. Edit the workflows
+  # through these values: hand edits are reverted on the next run.
   - name: Configure Updatecli workflows
-    id: updatecli
+    id: updatecli-workflows
     policy: ghcr.io/updatecli/policies/updatecli/githubaction/scaffold:0.3.0@sha256:fd4a504b762f5b6493947985759f8be93f9bfc22175cddbdd4a41e77fc03b414
     valuesinline:
+      pipelineid: updatecli-workflows
       gha:
         npm:
           enabled: true
@@ -81,3 +122,7 @@ policies:
           ecosystem: "updatecli"
           policy: scaffold
           monitor: active
+          release: "updatecli"
+
+# The Dockerfile base images (node:lts-alpine, nginx:stable-alpine) are left
+# on floating tags on purpose, so no Dockerfile policy is configured.
