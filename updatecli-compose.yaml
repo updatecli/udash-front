@@ -19,7 +19,10 @@ policies:
           ecosystem: "updatecli"
           monitor: active
 
-  - name: NPM autodiscovery
+  # Patch and minor npm updates, merged automatically once CI passes.
+  # Package.json ranges are ignored so the tracks below choose the versions.
+  # Tracks need Updatecli 0.125.0 or later.
+  - name: NPM dependencies
     id: npm
     policy: ghcr.io/updatecli/policies/autodiscovery/npm:0.15.0@sha256:bc234ac791a29291b708a870a578c1d18e8f18faf5d421ebdacea2f50a75563c
     valuesinline:
@@ -28,6 +31,34 @@ policies:
       groupby: individual
       spec:
         ignoreversionconstraints: true
+        ignore:
+          # eslint 9.x is deprecated on npm, so patch and minor updates find
+          # no version and fail. Remove once eslint 10 (npm-major) is merged.
+          - packages:
+              eslint: ""
+        tracks:
+          - name: patch
+            versionfilter:
+              kind: semver
+              pattern: patch
+          - name: minor
+            versionfilter:
+              kind: semver
+              pattern: minoronly
+
+  # Major npm updates often need code changes, so they wait for a review.
+  - name: NPM major updates
+    id: npm-major
+    policy: ghcr.io/updatecli/policies/autodiscovery/npm:0.15.0@sha256:bc234ac791a29291b708a870a578c1d18e8f18faf5d421ebdacea2f50a75563c
+    valuesinline:
+      pipelineid: npm-major
+      automerge: false
+      groupby: individual
+      spec:
+        ignoreversionconstraints: true
+        versionfilter:
+          kind: semver
+          pattern: majoronly
 
   - name: NPM vulnerability
     id: npm-vulnerability
