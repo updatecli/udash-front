@@ -28,7 +28,7 @@
     "vue-chartjs": "^5.3.7",
     "vue-mermaid-string": "^8.0.2",
     "vue-router": "^5.5.3",
-    "vuetify": "^4.3.5"
+    "vuetify": "^4.3.6"
   },
   "devDependencies": {
     "@babel/core": "^7.29.16",
