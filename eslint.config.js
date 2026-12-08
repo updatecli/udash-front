@@ -1,7 +1,6 @@
 const pluginVue = require('eslint-plugin-vue')
 const js = require('@eslint/js')
 const globals = require('globals')
-const babelParser = require('@babel/eslint-parser')
 
 module.exports = [
   ...pluginVue.configs['flat/essential'],
@@ -12,10 +11,6 @@ module.exports = [
         ...globals.browser,
         ...globals.node,
         config: 'readonly',
-      },
-      parserOptions: {
-        parser: babelParser,
-        requireConfigFile: false,
       },
     },
     rules: {
