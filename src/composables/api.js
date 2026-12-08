@@ -66,7 +66,7 @@ export async function apiFetch(path, { method = 'GET', body, signal, signInOnUna
       const errorBody = await response.json()
       detail = errorBody?.error || errorBody?.message || ''
     } catch {
-      detail = ''
+      // Error body is not JSON: fall back to the status message below
     }
 
     const error = new Error(detail || `HTTP error! status: ${response.status}`)
