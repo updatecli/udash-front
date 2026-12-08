@@ -31,11 +31,6 @@ policies:
       groupby: individual
       spec:
         ignoreversionconstraints: true
-        ignore:
-          # eslint 9.x is deprecated on npm, so patch and minor updates find
-          # no version and fail. Remove once eslint 10 (npm-major) is merged.
-          - packages:
-              eslint: ""
         # Packages that depend on each other or ship together, one pull request each
         groups:
           - name: fontsource
