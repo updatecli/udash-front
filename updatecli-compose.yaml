@@ -31,11 +31,40 @@ policies:
       groupby: individual
       spec:
         ignoreversionconstraints: true
-        ignore:
-          # eslint 9.x is deprecated on npm, so patch and minor updates find
-          # no version and fail. Remove once eslint 10 (npm-major) is merged.
-          - packages:
-              eslint: ""
+        # Packages that depend on each other or ship together, one pull request each
+        groups:
+          - name: fontsource
+            only:
+              - packages:
+                  "@fontsource/jetbrains-mono": ""
+                  "@fontsource/orbitron": ""
+                  "@fontsource/space-grotesk": ""
+          # eslint and @eslint/js ship together; the Vue plugin requires its parser
+          - name: eslint
+            only:
+              - packages:
+                  eslint: ""
+                  "@eslint/js": ""
+                  eslint-plugin-vue: ""
+                  vue-eslint-parser: ""
+          # vitest and the Vue plugin peer-depend on vite
+          - name: vite
+            only:
+              - packages:
+                  vite: ""
+                  vitest: ""
+                  "@vitejs/plugin-vue": ""
+          - name: vuetify
+            only:
+              - packages:
+                  vuetify: ""
+                  vite-plugin-vuetify: ""
+          # vue-chartjs peer-depends on chart.js
+          - name: chartjs
+            only:
+              - packages:
+                  chart.js: ""
+                  vue-chartjs: ""
         tracks:
           - name: patch
             versionfilter:
@@ -59,6 +88,40 @@ policies:
         versionfilter:
           kind: semver
           pattern: majoronly
+        # Packages that depend on each other or ship together, one pull request each
+        groups:
+          - name: fontsource
+            only:
+              - packages:
+                  "@fontsource/jetbrains-mono": ""
+                  "@fontsource/orbitron": ""
+                  "@fontsource/space-grotesk": ""
+          # eslint and @eslint/js ship together; the Vue plugin requires its parser
+          - name: eslint
+            only:
+              - packages:
+                  eslint: ""
+                  "@eslint/js": ""
+                  eslint-plugin-vue: ""
+                  vue-eslint-parser: ""
+          # vitest and the Vue plugin peer-depend on vite
+          - name: vite
+            only:
+              - packages:
+                  vite: ""
+                  vitest: ""
+                  "@vitejs/plugin-vue": ""
+          - name: vuetify
+            only:
+              - packages:
+                  vuetify: ""
+                  vite-plugin-vuetify: ""
+          # vue-chartjs peer-depends on chart.js
+          - name: chartjs
+            only:
+              - packages:
+                  chart.js: ""
+                  vue-chartjs: ""
 
   - name: NPM vulnerability
     id: npm-vulnerability
