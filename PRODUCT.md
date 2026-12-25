@@ -43,6 +43,7 @@ Success is a triager who can tell within seconds which repositories and branches
 - Runners authenticate with personal API tokens (`udash_pat_…`) created on the Tokens page, via `updatecli udash login` or environment variables in CI.
 - The first-run path is: install Updatecli, authenticate, then run with `--experimental` to publish reports. The home page switches from onboarding to activity once reports exist.
 - Many instances hold large report histories, so default queries stay narrow (the last day). Wider windows are only requested when someone asks for them.
+  - **Inventory exceptions:** the package inventory defaults to the last 7 days, because a weekly pipeline would otherwise drop its packages out of view for six days out of seven. A link that asks where one package is used (`/inventory?purl=…`) covers the whole history window, since it asks about one package rather than browsing.
 
 ## Capabilities and Constraints
 
@@ -51,6 +52,7 @@ Success is a triager who can tell within seconds which repositories and branches
   - SCM dashboard: per repository and branch
   - Reports: filter, status overview, report table
   - Report detail: sources, conditions, targets, actions, graph, console output, changelog
+  - Inventory: one group per package, headed by a summary of its repositories (how many, how many behind, how many run each version), with its first five repository branches under it, each with the version in use there next to the version available (`1.25.0 → 1.27.3`), and which versions are ignored. It narrows by ecosystem, the purl type, such as `docker` or `golang`, and by package: part of a name (`nginx`, in every ecosystem) or a full package URL for one package and its versions. Values that are not versions, such as a file a target rewrites whole, are shortened and marked "unrecognised value"
   - About
   - Profile and API tokens: auth only
 - **Result semantics (binding):**
@@ -60,8 +62,9 @@ Success is a triager who can tell within seconds which repositories and branches
   - \- = skipped
 
   On the source, condition and target rows, the same glyphs keep their per-step meaning.
+- **Ignored versions:** an inventory package version can be marked ignored, so Updatecli pipelines leave it out. The API field is `skipped`, but the interface says **Ignore / Ignored**, Updatecli's own word, because "skipped" is already the `-` result. It never uses the warning colour.
 - **Open action:** whether a pipeline carries an open pull request or merge request. This is a separate dimension from the result, not a fifth result.
-- **Filter state** is shareable in the URL and persisted per instance in localStorage, with keys scoped by base path.
+- **Filter state** lives in the URL only, so a reload, a bookmark or a shared link brings it back. Nothing is saved in the browser: a view reached from the navigation starts from its default filter, and one view's filter never applies to another. Only the theme and the sign-in session are kept in localStorage, with keys scoped by base path.
 - **Stack:** Vue 3, Vuetify 4, Chart.js, highlight.js, mermaid, served as a static SPA. The API enforces its own limits, for example a maximum of 1000 summary buckets and 366 history days.
 
 ## Brand Commitments
