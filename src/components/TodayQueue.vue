@@ -1,6 +1,7 @@
 <template>
-  <!-- What needs a human right now: the pipelines whose latest report is failing, and the
-       pull requests still waiting to be merged. -->
+  <!-- What needs a human right now: the pipelines whose latest report is failing and the
+       pull requests still waiting to be merged. Available package updates are not part
+       of it: HomeView shows them apart, see PackageUpdates. -->
   <div class="today-queue">
     <section class="today-queue__column" aria-labelledby="queue-failing">
       <header class="today-queue__header">

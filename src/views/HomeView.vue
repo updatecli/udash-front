@@ -28,6 +28,10 @@
       <TodayQueue />
     </section>
 
+    <!-- Apart from "Needs attention": a count of packages, not a task. It draws nothing,
+         heading included, while nothing is behind. -->
+    <PackageUpdates v-if="canReadData && !isKnownEmpty" class="pb-8" />
+
     <!-- Pipeline Activity Section
 
          ActivityChart is mounted for any viewer allowed to fetch, but it renders
@@ -89,6 +93,7 @@
 import GetStartedSteps from '../components/GetStartedSteps.vue';
 import PageTitle from '../components/PageTitle.vue';
 import TodayQueue from '../components/TodayQueue.vue';
+import PackageUpdates from '../components/PackageUpdates.vue';
 import { defineAsyncComponent } from 'vue';
 import { getMaxHistoryDays, requiresLoginToRead } from '@/composables/runtime';
 import { useAuth } from '@/composables/auth';
@@ -101,6 +106,7 @@ export default {
     GetStartedSteps,
     PageTitle,
     TodayQueue,
+    PackageUpdates,
     ActivityChart,
   },
   // The panels below follow canReadData the way SideNavigation does, while the hero

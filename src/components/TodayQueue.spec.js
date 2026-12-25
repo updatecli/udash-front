@@ -26,7 +26,9 @@ function report(id, overrides = {}) {
 // Answers the failing queue and the waiting queue from the endpoint each one asks.
 function answer({ failing, waiting }) {
   api.apiFetch.mockImplementation(async (path) => {
-    const result = path === '/pipeline/actions/search' ? waiting : failing
+    const result = {
+      '/pipeline/actions/search': waiting,
+    }[path] ?? failing
     if (result instanceof Error) {
       throw result
     }
@@ -61,7 +63,9 @@ describe('TodayQueue', () => {
     answer({ failing: { data: [], total_count: 0 }, waiting: { data: [], total_count: 0 } })
     await mountQueue()
 
-    const bodies = api.apiFetch.mock.calls.map(([path, { method, body }]) => ({ path, method, body }))
+    const bodies = api.apiFetch.mock.calls
+      .filter(([path]) => path.startsWith('/pipeline/'))
+      .map(([path, { method, body }]) => ({ path, method, body }))
     expect(bodies).toEqual([
       { path: '/pipeline/reports/search', method: 'POST', body: { limit: 5, page: 1, latest: true, results: ['✗'] } },
       { path: '/pipeline/actions/search', method: 'POST', body: { limit: 5, page: 1 } },
@@ -155,6 +159,7 @@ describe('TodayQueue', () => {
     await vi.advanceTimersByTimeAsync(60 * 1000)
     await flushPromises()
 
+    // Twice each: the two queues, loaded then refreshed.
     expect(api.apiFetch).toHaveBeenCalledTimes(4)
     expect(column(wrapper, 'failing').text()).toContain('Bump a')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
