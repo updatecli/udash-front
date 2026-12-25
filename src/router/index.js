@@ -38,6 +38,12 @@ const allRoutes = [
     meta: { requiresRead: true }
   },
   {
+    path: "/inventory",
+    name: "inventory",
+    component: () => import('../views/InventoryView.vue'),
+    meta: { requiresRead: true }
+  },
+  {
     path: "/profile",
     name: "profile",
     component: () => import('../views/ProfileView.vue'),

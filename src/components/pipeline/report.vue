@@ -174,7 +174,7 @@
           <!-- Show Sources -->
           <div class="stage-list" v-if="hasSources && resourceStage === 'source'">
             <section class="stage-item" v-for="(data, key) in pipeline.Pipeline.Sources" :key="key">
-              <SourceComponent :id="key" :data="data"></SourceComponent>
+              <SourceComponent :id="key" :data="data" :pipeline-id="pipeline.Pipeline.ID"></SourceComponent>
               <LinkedReports :configID="getResourceUUID('source', key)" configType="source"
                 :pipelineUUID="pipelineUUID">
               </LinkedReports>

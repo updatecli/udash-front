@@ -49,6 +49,13 @@
 
         <v-row>
             <v-col cols="12" lg="8" md="8" sm="12">
+                <SourceInventory
+                    v-if="data.Purl"
+                    :purl="data.Purl"
+                    :pipeline-id="pipelineId"
+                    :found="[data.Information, data.TransformedInformation]"
+                />
+
                 <v-card v-if="data.Scm?.URL" variant="flat" class="mb-4">
                     <v-card-title class="d-flex align-center pb-2">
                         <v-icon class="mr-2">mdi-git</v-icon>
@@ -163,6 +170,7 @@
 import ConsoleOutputComponent from './_consoleOutput.vue'
 import ResourceDescription from './ResourceDescription.vue'
 import ChangelogComponent from './_changelog.vue'
+import SourceInventory from './_sourceInventory.vue'
 
 import { getStatusColor, getStatusIcon, getStatusText } from '@/composables/status';
 import { toYAML } from '@/composables/yaml'
@@ -174,6 +182,7 @@ export default {
         ConsoleOutputComponent,
         ResourceDescription,
         ChangelogComponent,
+        SourceInventory,
     },
 
     computed: {
@@ -191,7 +200,9 @@ export default {
 
     props: [
         'data',
-        'id'
+        'id',
+        // pipelineId is the ID of the pipeline in its report, which the inventory records.
+        'pipelineId',
     ],
 
     methods: {
