@@ -94,7 +94,6 @@ import GitRepositorySection from './GitRepositorySection.vue'
 import ReportCard from './ReportCard.vue'
 
 import { apiFetch } from '@/composables/api';
-import { getStartTimeFromStorage, getEndTimeFromStorage } from '@/composables/date';
 
 export default {
   name: 'LinkedReports',
@@ -126,8 +125,6 @@ export default {
     gitReportsData: {},
     localReportsData: [],
     configData: { data: {} },
-    startTime: getStartTimeFromStorage(),
-    endTime: getEndTimeFromStorage(),
   }),
 
   computed: {
@@ -344,6 +341,8 @@ export default {
       }
 
       try {
+        // The latest report of each pipeline using this config, however long ago it
+        // ran: a config page asks where it is used, not what ran this week.
         const jsonReqBody = {
           latest: true
         }
@@ -351,14 +350,6 @@ export default {
           source: 'sourceid',
           condition: 'conditionid',
           target: 'targetid'
-        }
-
-        if (this.startTime != null ){
-          jsonReqBody.start_time = this.startTime
-        }
-
-        if (this.endTime != null ){
-          jsonReqBody.end_time = this.endTime
         }
 
         const field = fieldMap[this.configType]

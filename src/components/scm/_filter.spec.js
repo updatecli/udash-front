@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { FILTER_STORAGE_KEY } from '@/composables/date'
+import { decodeFilterState, encodeFilterState } from '@/composables/filter'
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 
@@ -27,19 +27,31 @@ function labels(keys, valuesByKey = {}) {
   }
 }
 
+// shared is the query of a link carrying the given filter state.
+function shared(state) {
+  return { filter: encodeFilterState(state) }
+}
+
+// urlFilter is the filter state the last apply wrote to the URL.
+function urlFilter(router) {
+  return decodeFilterState(router.replace.mock.calls.at(-1)[0].query.filter)
+}
+
 function keyCalls() {
   return api.apiFetch.mock.calls.map(([query]) => query).filter((query) => query.includes('keyonly=true'))
 }
 
 // The live module keeps its timers and tick at module level, so each mount gets fresh
 // copies and refreshNow comes from the same copy the component subscribed to.
-async function mountFilter() {
+async function mountFilter({ showRepositoryBranch = false, query = {} } = {}) {
   vi.resetModules()
+  const { default: router } = await import('@/router')
+  router.currentRoute.value.query = query
   const { default: Filter } = await import('@/components/scm/_filter.vue')
   const { refreshNow } = await import('@/composables/live')
-  const wrapper = mount(Filter, { props: { showRepositoryBranch: false } })
+  const wrapper = mount(Filter, { props: { showRepositoryBranch } })
   await flushPromises()
-  return { wrapper, refreshNow }
+  return { wrapper, refreshNow, router }
 }
 
 beforeEach(() => {
@@ -79,25 +91,19 @@ describe('PipelineSCMS label lists', () => {
     expect(wrapper.vm.labelKeys).toEqual(['team', 'squad'])
   })
 
-  it('loads the values of a label restored from the saved filter', async () => {
-    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
-      dateRange: [0, 24],
-      selectedLabels: [{ key: 'team', value: 'core' }],
-    }))
+  it('loads the values of a label restored from a shared filter', async () => {
+    const query = shared({ dateRange: [0, 24], selectedLabels: [{ key: 'team', value: 'core' }] })
     api.apiFetch.mockImplementation(labels(['team'], { team: ['core', 'web'] }))
 
-    const { wrapper } = await mountFilter()
+    const { wrapper } = await mountFilter({ query })
 
     expect(wrapper.vm.getLabelValuesForIndex(0)).toEqual(['core', 'web'])
   })
 
   it('keeps the lists it has when a refresh fails', async () => {
-    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
-      dateRange: [0, 24],
-      selectedLabels: [{ key: 'team', value: 'core' }],
-    }))
+    const query = shared({ dateRange: [0, 24], selectedLabels: [{ key: 'team', value: 'core' }] })
     api.apiFetch.mockImplementation(labels(['team'], { team: ['core'] }))
-    const { wrapper, refreshNow } = await mountFilter()
+    const { wrapper, refreshNow } = await mountFilter({ query })
 
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     api.apiFetch.mockRejectedValue(new Error('offline'))
@@ -110,12 +116,9 @@ describe('PipelineSCMS label lists', () => {
   })
 
   it('does not keep the lists of the previous range when a refresh fails', async () => {
-    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
-      dateRange: [0, 24],
-      selectedLabels: [{ key: 'team', value: 'core' }],
-    }))
+    const query = shared({ dateRange: [0, 24], selectedLabels: [{ key: 'team', value: 'core' }] })
     api.apiFetch.mockImplementation(labels(['team'], { team: ['core'] }))
-    const { wrapper } = await mountFilter()
+    const { wrapper } = await mountFilter({ query })
 
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     api.apiFetch.mockRejectedValue(new Error('offline'))
@@ -143,5 +146,138 @@ describe('PipelineSCMS label lists', () => {
     await older
 
     expect(wrapper.vm.labelKeys).toEqual(['squad'])
+  })
+})
+
+const GH = 'https://github.com/updatecli/udash.git'
+const GL = 'https://gitlab.com/updatecli/udash.git'
+const scms = [
+  { ID: 's1', URL: GH, Branch: 'main' },
+  { ID: 's2', URL: GH, Branch: 'v1' },
+  { ID: 's3', URL: GL, Branch: 'main' },
+]
+
+// reportsApi answers the scm list next to the labels.
+function reportsApi({ scmFails = false } = {}) {
+  const answerLabels = labels([])
+  return async (query) => {
+    if (query.startsWith('/pipeline/scms')) {
+      if (scmFails) {
+        throw new Error('offline')
+      }
+      return { scms }
+    }
+    return answerLabels(query)
+  }
+}
+
+function lastFilter(wrapper) {
+  return wrapper.emitted('update-filter').at(-1)[0]
+}
+
+describe('PipelineSCMS repositories', () => {
+  it('shows every repository until some are picked, without waiting for the list', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const { wrapper } = await mountFilter({ showRepositoryBranch: true })
+
+    expect(lastFilter(wrapper).repositories).toBeUndefined()
+    expect(lastFilter(wrapper).scmid).toBeUndefined()
+    const picker = wrapper.findComponent({ name: 'VAutocomplete' })
+    expect(picker.props('items').map((item) => item.title)).toEqual(['No Git repository', 'github.com/updatecli/udash', 'gitlab.com/updatecli/udash'])
+  })
+
+  it('narrows to several repositories and keeps them in the URL only', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const { wrapper, router } = await mountFilter({ showRepositoryBranch: true })
+
+    await wrapper.findComponent({ name: 'VAutocomplete' }).vm.$emit('update:modelValue', [GH, GL])
+    wrapper.vm.applyFilter()
+
+    expect(lastFilter(wrapper).repositories).toEqual([GH, GL])
+    expect(urlFilter(router).repositories).toEqual([GH, GL])
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('reads the repository and branch of an older link as that whole repository', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const query = shared({ dateRange: [0, 24], repository: GL, branch: 'main' })
+    const { wrapper } = await mountFilter({ showRepositoryBranch: true, query })
+    expect(lastFilter(wrapper).repositories).toEqual([GL])
+  })
+
+  it('narrows to the branch of a link, in place of the picker, until it is removed', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const query = { ...shared({ dateRange: [0, 24], repositories: [GL] }), scmid: 's2' }
+    const { wrapper, router } = await mountFilter({ showRepositoryBranch: true, query })
+
+    expect(lastFilter(wrapper).scmid).toBe('s2')
+    expect(lastFilter(wrapper).repositories).toBeUndefined()
+    expect(wrapper.text()).toContain('github.com/updatecli/udash · v1')
+    expect(wrapper.findComponent({ name: 'VAutocomplete' }).exists()).toBe(false)
+
+    await wrapper.findAllComponents({ name: 'VChip' }).find((chip) => chip.props('closable')).vm.$emit('click:close')
+    await flushPromises()
+
+    expect(lastFilter(wrapper).scmid).toBeUndefined()
+    expect(lastFilter(wrapper).repositories).toEqual([GL])
+    expect(router.replace.mock.calls.at(-1)[0].query.scmid).toBeUndefined()
+    expect(wrapper.findComponent({ name: 'VAutocomplete' }).exists()).toBe(true)
+  })
+
+  it('keeps a shared repository marked when the list fails to load', async () => {
+    api.apiFetch.mockImplementation(reportsApi({ scmFails: true }))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const query = shared({ dateRange: [0, 24], repositories: [GH] })
+    const { wrapper } = await mountFilter({ showRepositoryBranch: true, query })
+    error.mockRestore()
+
+    expect(lastFilter(wrapper).repositories).toEqual([GH])
+    expect(wrapper.findComponent({ name: 'VAutocomplete' }).props('items')[1].subtitle).toBe('Not in the repository list')
+  })
+
+  it('narrows a repository to its picked branches and keeps them with their repository', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const query = shared({ dateRange: [0, 24], repositories: [GH, GL] })
+    const { wrapper, router } = await mountFilter({ showRepositoryBranch: true, query })
+
+    const branches = wrapper.findAllComponents({ name: 'VAutocomplete' }).find((picker) => picker.props('label') === 'Branches')
+    await branches.vm.$emit('update:modelValue', ['s2'])
+    wrapper.vm.applyFilter()
+
+    expect(lastFilter(wrapper).repositories).toEqual([GL])
+    expect(lastFilter(wrapper).scmids).toEqual(['s2'])
+    expect(urlFilter(router).branches).toEqual([{ id: 's2', repository: GH }])
+  })
+
+  it('starts from the default on a view reached without a filter in its URL', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const first = await mountFilter({ showRepositoryBranch: true })
+    await first.wrapper.findComponent({ name: 'VAutocomplete' }).vm.$emit('update:modelValue', [GH])
+    first.wrapper.vm.applyFilter()
+
+    const { wrapper } = await mountFilter({ showRepositoryBranch: true })
+
+    expect(lastFilter(wrapper).repositories).toBeUndefined()
+  })
+
+  it('leaves repositories out of the dashboard, which has no picker', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const query = shared({ dateRange: [0, 24], repositories: [GH], branches: [{ id: 's2', repository: GH }] })
+    const { wrapper, router } = await mountFilter({ query })
+
+    expect(lastFilter(wrapper).repositories).toBeUndefined()
+    expect(urlFilter(router).repositories).toBeUndefined()
+  })
+
+  it('sends "No Git repository" as the scm id none, next to a repository', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const { wrapper, router } = await mountFilter({ showRepositoryBranch: true })
+
+    await wrapper.findComponent({ name: 'VAutocomplete' }).vm.$emit('update:modelValue', ['none', GH])
+    wrapper.vm.applyFilter()
+
+    expect(lastFilter(wrapper).scmids).toEqual(['none'])
+    expect(lastFilter(wrapper).repositories).toEqual([GH])
+    expect(urlFilter(router).repositories).toEqual(['none', GH])
   })
 })

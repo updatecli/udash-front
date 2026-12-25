@@ -8,7 +8,17 @@
             @retry="retryLoad"
         />
 
-        <v-row v-if="isNoData()" class="text-center pa-12">
+        <!-- The summary groups pipelines by repository, so the ones targeting none have
+             no card here: the reports below still list them. -->
+        <p
+            v-if="includesNoRepository"
+            class="text-body-medium text-medium-emphasis mb-4"
+            role="status"
+        >
+            Pipelines without a Git repository have no summary here. The reports below list them.
+        </p>
+
+        <v-row v-if="isNoData() && !isOnlyNoRepository" class="text-center pa-12">
           <v-col>
             <div class="empty-state">
               <v-icon size="96" class="text-medium-emphasis" aria-hidden="true">mdi-alert-decagram-outline</v-icon>
@@ -30,7 +40,7 @@
                     {{ areAllReposCollapsed() ? 'Expand all repositories' : 'Collapse all repositories' }}
                 </v-btn>
                 <v-btn
-                    v-if="hasEmptyEntries"
+                    v-if="hasEmptyEntries && !hideEmptyBranches"
                     size="small"
                     variant="outlined"
                     @click="toggleHideEmpty"
@@ -292,17 +302,24 @@
                                              shows as hourly bars. Every card shares the
                                              same window, so the branches can be compared.
                                              With no range set, it shows the full
-                                             history. -->
-                                        <v-lazy class="branch-activity px-4 pb-2" min-height="44">
+                                             history.
+
+                                             It shows no report counts: those count every
+                                             run, next to a doughnut counting the latest
+                                             result of each pipeline, and the two read as
+                                             a contradiction. The tooltip still has them. -->
+                                        <v-lazy v-if="showActivity" class="branch-activity px-4 pb-2" min-height="44">
                                             <ActivityChart
                                                 mode="volume"
                                                 granularity="auto"
                                                 height="44px"
                                                 compact
+                                                :show-stats="false"
                                                 :start-time="filter.startTime || ''"
                                                 :end-time="filter.endTime || ''"
                                                 :days="maxHistoryDays"
                                                 :scmid="branchData.id"
+                                                :purl="filter.purl || ''"
                                                 :labels="filter.labels"
                                                 :results="filter.results"
                                                 :open-action="filter.openAction ?? null"
@@ -344,6 +361,10 @@
                                 {{ loadedScmBranchCount }} of {{ totalScmCount }} {{ scmLabel }}
                             </v-chip>
                         </div>
+
+                        <p v-if="isLoadedPageAllEmpty" class="text-body-medium text-medium-emphasis mb-3">
+                            None of the branches loaded so far has a report matching this filter.
+                        </p>
 
                         <v-progress-linear
                             :model-value="progressPercentage"
@@ -395,8 +416,9 @@ import LoadError from '../LoadError.vue'
 import { apiFetch, describeLoadError } from '@/composables/api';
 import { getPipelineResultText, PIPELINE_RESULT_VALUES } from '@/composables/status';
 import { extractGitURLInfo } from '@/composables/git';
-import { getStorageKey, getMaxHistoryDays } from '@/composables/runtime';
+import { getMaxHistoryDays } from '@/composables/runtime';
 import { encodeFilterState, decodeFilterState, filterRequestBody } from '@/composables/filter';
+import { NO_REPOSITORY, sanitizeRepositories, sanitizeScmIds } from '@/composables/scm';
 
 ChartJS.register(RadialLinearScale, ArcElement, Tooltip, Legend)
 
@@ -422,7 +444,6 @@ const DOUGHNUT_SEGMENTS = Object.freeze([
     { result: '-', label: '- Skipped', color: 'result-skipped' },
     { result: null, label: '? Unknown', color: 'result-unknown' },
 ]);
-const COLLAPSE_STORAGE_KEY = getStorageKey('scm.summary.collapse.v2');
 
 export default {
     components: {
@@ -445,6 +466,26 @@ export default {
             default: false
         },
         hideRepositoryTitle: {
+            type: Boolean,
+            default: false
+        },
+        // showActivity draws the activity strip under each branch. Each strip is its own
+        // request, refreshed every minute, so a page listing every repository can turn
+        // it off.
+        showActivity: {
+            type: Boolean,
+            default: true
+        },
+        // startCollapsed shows each repository as its rollup only, until it is expanded.
+        // Without it, the repositories needing attention start expanded. Either way the
+        // expanded state lasts as long as the page: nothing is saved in the browser.
+        startCollapsed: {
+            type: Boolean,
+            default: false
+        },
+        // hideEmptyBranches always leaves out the branches, and the repositories, with
+        // no report matching the filter, and drops the button that would show them.
+        hideEmptyBranches: {
             type: Boolean,
             default: false
         }
@@ -518,7 +559,7 @@ export default {
         displayedData() {
             let entries = Object.entries(this.data);
 
-            if (this.hideEmpty) {
+            if (this.isHidingEmpty) {
                 entries = entries.filter(([, scmData]) => this.repoRollup(scmData).total > 0);
             }
 
@@ -538,6 +579,29 @@ export default {
                 .map(({ entry }) => entry);
 
             return Object.fromEntries(entries);
+        },
+
+        isHidingEmpty() {
+            return this.hideEmptyBranches || this.hideEmpty;
+        },
+
+        // Every repository loaded so far is hidden as empty, while more can be loaded.
+        isLoadedPageAllEmpty() {
+            return this.isHidingEmpty && this.hasLoadedData && Object.keys(this.displayedData).length === 0;
+        },
+
+        // includesNoRepository tells the filter keeps the pipelines targeting no Git
+        // repository, alone or with some repositories.
+        includesNoRepository() {
+            return sanitizeScmIds(this.filter?.scmids).includes(NO_REPOSITORY);
+        },
+
+        // isOnlyNoRepository tells nothing in the filter has a card here: no repository,
+        // no branch, only the pipelines targeting none.
+        isOnlyNoRepository() {
+            const others = sanitizeScmIds(this.filter?.scmids).filter((id) => id !== NO_REPOSITORY);
+            return this.includesNoRepository && others.length === 0
+                && sanitizeRepositories(this.filter?.repositories).length === 0 && !this.filter?.scmid;
         },
 
         hasLoadedData() {
@@ -563,7 +627,12 @@ export default {
 
     methods: {
         isNoData() {
-            return this.hasSearched && this.totalCount == 0 && !this.isLoading && !this.loadError;
+            if (!this.hasSearched || this.isLoading || this.loadError) {
+                return false;
+            }
+            // With empty branches hidden, a filter can leave nothing to show from a
+            // non-zero count.
+            return this.totalCount == 0 || (this.isLoadedPageAllEmpty && !this.hasMoreData);
         },
 
         async retryLoad() {
@@ -593,48 +662,6 @@ export default {
             this.visibleBranchesByRepo = {};
         },
 
-        loadPersistedCollapseState() {
-            try {
-                const rawValue = localStorage.getItem(COLLAPSE_STORAGE_KEY);
-                if (!rawValue) {
-                    return;
-                }
-
-                const savedState = JSON.parse(rawValue);
-
-                if (typeof savedState.collapseAllByDefault === 'boolean' || savedState.collapseAllByDefault === null) {
-                    this.collapseAllByDefault = savedState.collapseAllByDefault;
-                }
-
-                if (typeof savedState.hideEmpty === 'boolean') {
-                    this.hideEmpty = savedState.hideEmpty;
-                }
-
-                if (savedState.collapsedRepositories && typeof savedState.collapsedRepositories === 'object' && !Array.isArray(savedState.collapsedRepositories)) {
-                    this.collapsedRepositories = Object.fromEntries(
-                        Object.entries(savedState.collapsedRepositories).filter(([url, isCollapsed]) => typeof url === 'string' && typeof isCollapsed === 'boolean')
-                    );
-                }
-            } catch (error) {
-                console.warn('Unable to restore persisted SCM collapse state', error);
-            }
-        },
-
-        persistCollapseState() {
-            try {
-                const stateToPersist = {
-                    collapseAllByDefault: this.collapseAllByDefault,
-                    collapsedRepositories: this.collapsedRepositories,
-                    hideEmpty: this.hideEmpty,
-                    updatedAt: new Date().toISOString(),
-                };
-
-                localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(stateToPersist));
-            } catch (error) {
-                console.warn('Unable to persist SCM collapse state', error);
-            }
-        },
-
         countLoadedScmBranches(allScmData) {
             return Object.values(allScmData || {}).reduce((total, scmData) => {
                 if (!scmData || typeof scmData !== 'object') {
@@ -656,7 +683,7 @@ export default {
                 return totalB - totalA;
             });
 
-            if (!this.hideEmpty) return entries;
+            if (!this.isHidingEmpty) return entries;
             return entries.filter(([, branchData]) => (Number(branchData?.total_result) || 0) > 0);
         },
 
@@ -671,6 +698,10 @@ export default {
 
             if (typeof this.collapseAllByDefault === 'boolean') {
                 return this.collapseAllByDefault;
+            }
+
+            if (this.startCollapsed) {
+                return true;
             }
 
             return !this.repoNeedsAttention(this.data?.[url] || {});
@@ -709,7 +740,6 @@ export default {
                 this.visibleBranchesByRepo[url] = this.initialBranchPageSize;
             }
 
-            this.persistCollapseState();
         },
 
         areAllReposCollapsed() {
@@ -736,12 +766,10 @@ export default {
             });
 
             this.collapsedRepositories = collapsedRepositories;
-            this.persistCollapseState();
         },
 
         toggleHideEmpty() {
             this.hideEmpty = !this.hideEmpty;
-            this.persistCollapseState();
         },
 
         visibleBranchCount(url) {
@@ -815,6 +843,23 @@ export default {
                 }
 
                 Object.assign(requestBody, filterRequestBody(this.filter));
+
+                // The scm search groups by repository and refuses "none": the pipelines
+                // targeting no repository have no card, so it only asks for the rest, and
+                // nothing when there is no rest.
+                if (requestBody.scmids) {
+                    requestBody.scmids = requestBody.scmids.filter((id) => id !== NO_REPOSITORY);
+                    if (requestBody.scmids.length === 0) {
+                        delete requestBody.scmids;
+                    }
+                }
+                if (this.isOnlyNoRepository) {
+                    this.hasMoreData = false;
+                    this.isFetching = false;
+                    this.isLoading = false;
+                    this.$emit('loaded', true);
+                    return;
+                }
 
                 // Tri-state: an unset filter must be left out of the body. Sending false
                 // would drop every pipeline with an open pull request.
@@ -1163,7 +1208,6 @@ export default {
         this.doughnutOptionsCache = {};
         this.themedDoughnutCache = new WeakMap();
 
-        this.loadPersistedCollapseState();
         this.resetPagination();
         await this.loadNextPage();
     },

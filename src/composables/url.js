@@ -14,3 +14,18 @@ export function safeHttpUrl(value) {
 export function shortRepository(url) {
   return String(url || '').replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')
 }
+
+// displayRepositoryURL reads a git repository url as host and path, such as
+// "github.com/updatecli/udash": the scheme, a trailing slash and the .git suffix go. The
+// repository pickers show it rather than "owner/name", since two hosts can serve the
+// same owner and name.
+export function displayRepositoryURL(url) {
+  if (url === undefined || url === null) {
+    return ''
+  }
+
+  return String(url)
+    .replace(/^https?:\/\//, '')
+    .replace(/\/$/, '')
+    .replace(/\.git$/, '')
+}

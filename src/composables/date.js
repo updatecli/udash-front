@@ -1,6 +1,4 @@
-import { getStorageKey } from '@/composables/runtime'
-
-export const FILTER_STORAGE_KEY = getStorageKey('scm.filter.v1')
+import { getMaxHistoryDays } from '@/composables/runtime'
 
 // parseApiDate reads the API's timestamps ("2026-09-21 09:16:41.459368 +0000 UTC") as well
 // as ISO strings. Safari rejects the API form outright, so it is rewritten to ISO first.
@@ -111,52 +109,82 @@ export function formatToLayout(date) {
       return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}${tzOffset}`
 }
 
-export function getStartTimeFromStorage() {
-    try{
-        const storedFilter = localStorage.getItem(FILTER_STORAGE_KEY)
-        if (!storedFilter) {
-            return null
-        }
+// The date filters pick a range in "steps ago". Steps 0-23 are hours, and from 24
+// onwards a step is a day, so the step for D days back is D + DAY_STEP_OFFSET. A range
+// is [newest, oldest]: dateRange[0] is the step closest to now.
+export const DAY_STEP_OFFSET = 23
 
-        const parsedFilter = JSON.parse(storedFilter)
-        if (!Array.isArray(parsedFilter.dateRange) || parsedFilter.dateRange.length !== 2) {
-            return null
-        }
+// DEFAULT_DATE_RANGE is the last day.
+export const DEFAULT_DATE_RANGE = [0, 24]
 
-        // dateRange[0] is the step closest to now, dateRange[1] the furthest back, so
-        // the range starts at the second entry.
-        const start = Number(parsedFilter.dateRange[1])
-        if (!Number.isFinite(start)) {
-            return null
-        }
-        return stepToISO(start)
-
-   } catch (error) {
-        console.error('Error retrieving start time from storage:', error)
-        return null
-   }
+// getMaxDateStep is how far back a date filter reaches: the instance's configured
+// history window.
+export function getMaxDateStep() {
+    return getMaxHistoryDays() + DAY_STEP_OFFSET
 }
 
-export function getEndTimeFromStorage() {
-    try{
-        const storedFilter = localStorage.getItem(FILTER_STORAGE_KEY)
-        if (!storedFilter) {
-            return null
-        }
+// daysToStep returns the step reaching back the given number of days.
+export function daysToStep(days) {
+    return days + DAY_STEP_OFFSET
+}
 
-        const parsedFilter = JSON.parse(storedFilter)
-        if (!Array.isArray(parsedFilter.dateRange) || parsedFilter.dateRange.length !== 2) {
-            return null
-        }
+export function describeRelativeStep(step) {
+    if (step === 0) {
+        return 'Now'
+    }
 
-        const end = Number(parsedFilter.dateRange[0])
-        if (!Number.isFinite(end)) {
-            return null
-        }
-        return stepToISO(end)
+    if (step < 24) {
+        return step === 1 ? '1 hour ago' : `${step} hours ago`
+    }
 
-   } catch (error) {
-        console.error('Error retrieving end time from storage:', error)
+    const daysAgo = step - DAY_STEP_OFFSET
+    return daysAgo === 1 ? '1 day ago' : `${daysAgo} days ago`
+}
+
+// describeDateRange summarises a range for a collapsed filter: "Last 7 days", or
+// "14 days ago to 2 days ago" when it does not reach now.
+export function describeDateRange([newest, oldest]) {
+    if (newest === 0) {
+        return `Last ${describeRelativeStep(oldest).replace(/ ago$/, '').replace(/^1 /, '')}`
+    }
+
+    return `${describeRelativeStep(oldest)} to ${describeRelativeStep(newest).toLowerCase()}`
+}
+
+// dateRangeWindow turns a range into the timestamps the API expects. It reads the clock
+// on every call, so a page left open asks for the window as it stands now.
+export function dateRangeWindow([newest, oldest]) {
+    return {
+        start: stepToISO(oldest),
+        end: stepToISO(newest),
+    }
+}
+
+// sanitizeDateRange returns a restored range kept inside [0, maxStep], ordered as
+// [newest, oldest] with its ends apart, or null when the value is not a range. A range saved while the instance allowed more history would
+// otherwise survive a lowered MAX_HISTORY_DAYS and keep querying beyond it.
+export function sanitizeDateRange(value, maxStep) {
+    if (!Array.isArray(value) || value.length !== 2) {
         return null
-   }
+    }
+
+    const steps = value.map(Number)
+    if (!steps.every(Number.isFinite)) {
+        return null
+    }
+
+    let [newest, oldest] = steps
+        .map((step) => Math.min(Math.max(Math.round(step), 0), maxStep))
+        .sort((a, b) => a - b)
+
+    // An empty range would match nothing: keep the ends apart, as the slider does.
+    if (newest === oldest) {
+        if (newest === 0) {
+            oldest = Math.min(1, maxStep)
+        } else {
+            newest -= 1
+        }
+    }
+
+    return [newest, oldest]
 }

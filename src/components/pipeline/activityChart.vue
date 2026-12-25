@@ -260,6 +260,13 @@ export default {
             default: null,
         },
 
+        // purl counts only the reports which held a source following that package. The
+        // summary counts every run, so it takes no version.
+        purl: {
+            type: String,
+            default: '',
+        },
+
         // showStats toggles the summary line above the plot. It is what makes a
         // handful of failures readable when they are too few to occupy a pixel.
         showStats: {
@@ -523,6 +530,7 @@ export default {
         startTime: 'fetchSummary',
         endTime: 'fetchSummary',
         scmid: 'fetchSummary',
+        purl: 'fetchSummary',
         labels: {
             handler: 'fetchSummary',
             deep: true,
@@ -654,6 +662,10 @@ export default {
 
             if (this.scmid) {
                 body.scmid = this.scmid;
+            }
+
+            if (this.purl) {
+                body.purl = this.purl;
             }
 
             if (this.labels && typeof this.labels === 'object' && !Array.isArray(this.labels)) {

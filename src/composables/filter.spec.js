@@ -71,4 +71,11 @@ describe('filterRequestBody', () => {
     expect(filterRequestBody(null)).toEqual({})
     expect(filterRequestBody({ startTime: '2026-09-01T00:00:00Z', labels: {}, results: [] })).toEqual({})
   })
+
+  it('carries the package, and its version only with a purl', () => {
+    expect(filterRequestBody({ purl: 'pkg:docker/library/nginx', version: '1.27.2' }))
+      .toEqual({ purl: 'pkg:docker/library/nginx', version: '1.27.2' })
+    expect(filterRequestBody({ purl: 'pkg:docker/library/nginx' })).toEqual({ purl: 'pkg:docker/library/nginx' })
+    expect(filterRequestBody({ version: '1.27.2' })).toEqual({})
+  })
 })

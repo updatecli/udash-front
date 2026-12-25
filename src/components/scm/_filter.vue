@@ -19,33 +19,29 @@
         @retry="getSCMSData"
       />
 
-      <!-- Repository and Branch Dropdowns -->
-      <v-row v-if="showRepositoryBranch">
-        <v-col cols="12" md="6">
-          <v-select
-            variant="outlined"
-            label="Git repository"
-            :items="repositories"
-            :rules="[v => !!v || 'Git repository is required']"
-            item-value="id"
-            item-title="text"
-            prepend-inner-icon="mdi-git"
-            v-model="repository"
-            :disabled="!isRepositoriesData()"
-          ></v-select>
-        </v-col>
-        <v-col cols="12" md="6">
-          <v-select
-            variant="outlined"
-            label="Git branch"
-            :items="branches"
-            :rules="[v => !!v || 'Git branch is required']"
-            prepend-inner-icon="mdi-source-branch"
-            v-model="branch"
-            :disabled="!isRepositoryBranchesData()"
-          ></v-select>
-        </v-col>
-      </v-row>
+      <!-- A link from a branch of the dashboard, or from the inventory, narrows to that one
+           branch. It replaces the repository and branch pickers until it is removed: the
+           API adds them up, so picking repositories next to it would widen the link. -->
+      <div v-if="showRepositoryBranch && isRestrictedSCM()" class="d-flex flex-wrap align-center ga-2">
+        <v-chip
+          closable
+          variant="tonal"
+          prepend-icon="mdi-source-branch"
+          :close-label="`Stop narrowing to ${restrictedSCMLabel}`"
+          @click:close="resetRestrictedSCM"
+        >
+          Only&nbsp;<span class="text-mono">{{ restrictedSCMLabel }}</span>
+        </v-chip>
+        <span class="text-body-small text-medium-emphasis">From a link. Remove it to pick repositories.</span>
+      </div>
+      <RepositoryBranchesFilter
+        v-else-if="showRepositoryBranch"
+        v-model:repositories="repositories"
+        v-model:branches="branches"
+        :scms="scms"
+        :resolved="scmsResolved"
+        with-no-repository
+      />
 
         <!-- Advanced Filter Expansion Panel -->
         <v-expansion-panels
@@ -157,39 +153,7 @@
                     ></v-select>
                   </v-col>
                 </v-row>
-                <!-- Date Range Labels
-
-                     Oldest on the left, newest on the right, matching the reversed
-                     slider below: dateRange[0] is "now" and larger steps go further
-                     back, so the second entry is the one that starts the range. -->
-                <v-row class="mb-0">
-                  <v-col cols="6" class="text-left">
-                    <div class="date-range-value">{{ stepToHumanDate(dateRange[1]) }}</div>
-                    <div class="date-range-hint text-medium-emphasis">{{ describeRelativeStep(dateRange[1]) }}</div>
-                  </v-col>
-                  <v-col cols="6" class="text-right">
-                    <div class="date-range-value">{{ stepToHumanDate(dateRange[0]) }}</div>
-                    <div class="date-range-hint text-medium-emphasis">{{ describeRelativeStep(dateRange[0]) }}</div>
-                  </v-col>
-                </v-row>
-                <!-- Date Range Slider -->
-                <v-row>
-                  <v-col cols="12">
-                    <v-range-slider
-                      v-model="sliderRange"
-                      :reverse="false"
-                      :min="0"
-                      :max="maxDateStep"
-                      :step="1"
-                      :ticks="sliderTicks"
-                      show-ticks="always"
-                      tick-size="3"
-                      class="py-2"
-                      :strict="true"
-                      :disabled="showRepositoryBranch && (!isRepositoriesData() || !isRepositoryBranchesData())"
-                    />
-                  </v-col>
-                </v-row>
+                <DateRangeSlider v-model="dateRange" />
             </v-expansion-panel-text>
           </v-expansion-panel>
         </v-expansion-panels>
@@ -203,17 +167,9 @@
           class="py-4"
         >
           <v-btn
-            :disabled="showRepositoryBranch && (!isRepositoriesData() && !isRepositoryBranchesData())"
             class="pr-4"
             @click="applyFilter"
           >Apply filter</v-btn>
-
-          <v-btn
-            v-if="isRestrictedSCM()"
-            @click="resetRestrictedSCM"
-            justify-center
-            class="pl-4"
-          >Show all repositories</v-btn>
 
         </div>
     </v-form>
@@ -225,24 +181,23 @@ import router from '../../router'
 
 import { apiFetch, describeLoadError } from '@/composables/api';
 import LoadError from '../LoadError.vue';
-import { getMaxHistoryDays } from '@/composables/runtime';
-import { FILTER_STORAGE_KEY, stepToISO } from '@/composables/date';
+import { DEFAULT_DATE_RANGE, getMaxDateStep, dateRangeWindow, describeDateRange, sanitizeDateRange } from '@/composables/date';
+import DateRangeSlider from '../DateRangeSlider.vue';
 import { subscribeRefresh } from '@/composables/live';
 import { PIPELINE_RESULTS, PIPELINE_RESULT_VALUES, OPEN_ACTION_OPTIONS, OPEN_ACTION_VALUES, openActionToQuery } from '@/composables/status';
 import { encodeFilterState, decodeFilterState } from '@/composables/filter';
+import { isOverScmLimits, sanitizeBranches, sanitizeRepositories, scmSelection } from '@/composables/scm';
+import { displayRepositoryURL } from '@/composables/url';
+import RepositoryBranchesFilter from './RepositoryBranchesFilter.vue';
 
-// Steps 0-23 are hours ago. From 24 onwards a step is a day, so the step for D days
-// back is D + DAY_STEP_OFFSET. The default range stays at the last day whatever the
-// configured maximum, so a wider slider does not increase what every visitor requests
-// from the backend by default.
-const DAY_STEP_OFFSET = 23;
-const DEFAULT_DATE_RANGE = [0, 24];
 
 export default {
   name: 'PipelineSCMS',
 
   components: {
+    DateRangeSlider,
     LoadError,
+    RepositoryBranchesFilter,
   },
 
   props: {
@@ -257,11 +212,10 @@ export default {
   data: () => ({
     filterForm: false,
     scms: [],
-    repository: "",
-    repositories : [],
-    branches: [],
-    branch : "",
-    restrictedSCM: "",
+    scmsResolved: false,  // The scm list loaded or failed: an unknown repository is then marked
+    repositories: [],  // Repository urls, every branch of each; empty meaning all of them
+    branches: [],  // { id, repository }: narrows its repository to the branches picked
+    restrictedSCM: "",  // An scm id from a link, narrowing to that one branch
     dateRange: [...DEFAULT_DATE_RANGE],  // [start step, end step] by default
     labelKeys: [],
     labelValuesByKey: {},  // Map to store label values for each key
@@ -273,8 +227,6 @@ export default {
     selectedOpenAction: null,  // "open", "none", or null meaning both
     openActionOptions: OPEN_ACTION_OPTIONS,
     debounceTimer: null,
-    nowTicker: null,
-    nowRefreshKey: 0,
     expandedPanels: [],
     scmLoadError: null,
   }),
@@ -287,19 +239,19 @@ export default {
 
   beforeUnmount() {
     this.stopRefresh?.();
-    this.cancelAutoUpdate();
     clearTimeout(this.debounceTimer);
   },
 
   computed: {
+    // restrictedSCMLabel names the branch a link narrows to, or its id until the list
+    // loads or when the list does not know it.
+    restrictedSCMLabel() {
+      const scm = this.scms.find((item) => item.ID === this.restrictedSCM)
+      return scm ? `${displayRepositoryURL(scm.URL)} · ${scm.Branch}` : this.restrictedSCM
+    },
+
     filterSummary() {
-      const [newest, oldest] = this.dateRange
-      const span = (step) => this.describeRelativeStep(step).replace(/ ago$/, '')
-      const parts = [
-        newest === 0
-          ? `Last ${span(oldest).replace(/^1 /, '')}`
-          : `${this.describeRelativeStep(oldest)} to ${this.describeRelativeStep(newest).toLowerCase()}`,
-      ]
+      const parts = [describeDateRange(this.dateRange)]
 
       if (this.selectedResults.length > 0) {
         parts.push(this.pipelineResults
@@ -325,103 +277,11 @@ export default {
       return this.selectedLabels.some(label => label.key !== null) || this.selectedResults.length > 0 || this.selectedOpenAction !== null
     },
 
-    // isCompactDisplay marks the width below which the endpoint labels have to give
-    // something up. It is Vuetify's xs breakpoint, the same 600px the scoped media query
-    // uses, so the CSS and the JS never disagree about what counts as a small screen.
-    isCompactDisplay() {
-      return this.$vuetify.display.xs
-    },
-
-    // The ticks need more room than the endpoint labels, so they switch at a different
-    // width. Above xs this container gets its px-6 back, which makes the track narrower
-    // at 600px than at 599px. Measured, the full set of anchors stops overlapping around
-    // 768px, hence smAndDown here and xs above.
-    hasCrowdedTicks() {
-      return this.$vuetify.display.smAndDown
-    },
-
-    // sliderTicks marks a few anchors along the slider so the scale is readable.
-    // Labelling every step does not work once the range spans weeks, and the two labels
-    // above the slider already show the exact start and end.
-    //
-    // Anchors follow the same mapping as stepToDate: below 24 a step is an hour, and
-    // the step for D days back is D + DAY_STEP_OFFSET.
-    sliderTicks() {
-      const ticks = {}
-      const maxDays = getMaxHistoryDays()
-
-      // Vuetify positions every tick label absolutely and never skips one, so anchors
-      // that are close together print on top of each other. On a phone the track is
-      // about 190px, enough for the two ends and one anchor between them. We keep the
-      // middle anchor because the scale is not linear (an hour and a day are both one
-      // step), and the two ends alone would be misleading.
-      if (this.hasCrowdedTicks) {
-        ticks[this.toSliderValue(maxDays + DAY_STEP_OFFSET)] = `${maxDays} days`
-        ticks[this.toSliderValue(DAY_STEP_OFFSET + 1)] = '1 day'
-        ticks[this.toSliderValue(0)] = 'now'
-        return ticks
-      }
-
-      const hourAnchors = { 0: 'now', 6: '6h', 12: '12h', 18: '18h' }
-      Object.entries(hourAnchors).forEach(([step, label]) => {
-        ticks[this.toSliderValue(Number(step))] = label
-      })
-
-      const dayAnchors = [1, 7, 14, 30, 60, 90, 180, 365].filter((days) => days <= maxDays)
-
-      // Always mark the far end, so it is clear how far back the filter reaches.
-      if (!dayAnchors.includes(maxDays)) {
-        dayAnchors.push(maxDays)
-      }
-
-      dayAnchors.forEach((days) => {
-        ticks[this.toSliderValue(days + DAY_STEP_OFFSET)] = days === 1 ? '1 day' : `${days} days`
-      })
-
-      return ticks
-    },
-
-    // sliderRange shows dateRange like a timeline, oldest on the left and now on the
-    // right. dateRange itself stays in "steps ago", the form we persist, share in the URL
-    // and turn into timestamps, so nothing downstream has to know about the flip.
-    //
-    // We mirror the values instead of using the slider's reverse prop. With reverse,
-    // the ticks at the minimum and maximum stay on the original ends, which puts "now"
-    // and the oldest label on the wrong sides.
-    sliderRange: {
-      get() {
-        return [this.toSliderValue(this.dateRange[1]), this.toSliderValue(this.dateRange[0])]
-      },
-      set(value) {
-        const [older, newer] = [...value].sort((a, b) => a - b)
-        this.dateRange = [this.toSliderValue(newer), this.toSliderValue(older)]
-      },
-    },
-
-
-    // maxDateStep is how far the slider reaches. It comes from the instance's
-    // configured history window.
-    maxDateStep() {
-      return DAY_STEP_OFFSET + getMaxHistoryDays()
-    },
   },
 
   methods: {
-    // clampStep keeps a restored step inside the slider. A range saved while the
-    // instance allowed more history would otherwise survive a lowered
-    // MAX_HISTORY_DAYS and keep querying beyond it.
-    clampStep(step) {
-      return Math.min(Math.max(step, 0), this.maxDateStep)
-    },
-
-    // toSliderValue mirrors a step across the track. It is its own inverse, so the
-    // same call converts in both directions.
-    toSliderValue(step) {
-      return this.maxDateStep - step
-    },
-
     // sanitizeResults keeps only the results the API knows about, so a hand-edited
-    // URL or a stale local storage entry cannot turn into a query matching nothing.
+    // URL or an outdated link cannot turn into a query matching nothing.
     sanitizeResults(value) {
       if (!Array.isArray(value)) {
         return []
@@ -477,60 +337,31 @@ export default {
       this.applyFilter()
     },
 
-    isRepositoriesData() {
-      return this.repositories.length > 0
-    },
-
-    isRepositoryBranchesData() {
-      return this.branches.length > 0
-    },
-
+    // getSCMSData loads the repositories the picker offers. It only feeds the picker
+    // and the name of a linked branch: the filter applies without it.
     async getSCMSData() {
-      this.$emit('loaded', false)
       this.scmLoadError = null
       try {
-        let query = '/pipeline/scms';
-
-        if (this.restrictedSCM != "") {
-          query = query + `?scmid=${this.restrictedSCM}`
-        }
-
-        const data = await apiFetch(query);
+        const data = await apiFetch('/pipeline/scms');
         this.scms = data.scms || []
-
-        let urlArray = []
-        this.repositories = []
-        for (var i = 0 ; i < this.scms.length; i++) {
-          if (urlArray.includes(this.scms[i].URL)) {
-            continue
-          }
-          urlArray.push(this.scms[i].URL)
-
-          this.repositories.push({
-            id: this.scms[i].URL,
-            text: this.prettifyURL(this.scms[i].URL)
-          })
-        }
-
-        if (this.repositories.length > 0) {
-          const hasStoredRepository = this.repositories.some((item) => item.id === this.repository)
-          if (!hasStoredRepository) {
-            this.repository = this.repositories[0].id
-          }
-
-          const repositoryBranches = this.getRepositoryBranches(this.repository)
-          this.branches = repositoryBranches
-          if (!repositoryBranches.includes(this.branch)) {
-            this.branch = repositoryBranches[0] || ''
-          }
-
-          this.applyFilter()
-        }
       } catch (error) {
         console.error('Error fetching SCM data:', error)
         this.scmLoadError = describeLoadError(error, 'the Git repositories')
       } finally {
-        this.$emit('loaded', true)
+        this.scmsResolved = true
+      }
+    },
+
+    // restoreRepositories reads the repositories and branches of a shared filter. Before several could be picked, it held one repository and one branch
+    // name: the repository then stands for every branch of it, as the name alone does
+    // not tell which scm it was.
+    restoreRepositories(state) {
+      if (Array.isArray(state.repositories)) {
+        this.repositories = sanitizeRepositories(state.repositories)
+        this.branches = sanitizeBranches(state.branches)
+      } else if (typeof state.repository === 'string') {
+        this.repositories = sanitizeRepositories(state.repository)
+        this.branches = []
       }
     },
 
@@ -547,10 +378,7 @@ export default {
     // order, which is why this code read them backwards for a long time without
     // breaking anything.
     timeWindow() {
-      return {
-        start: stepToISO(this.dateRange[1]),
-        end: stepToISO(this.dateRange[0]),
-      }
+      return dateRangeWindow(this.dateRange)
     },
 
     selectedLabelKeys() {
@@ -632,59 +460,11 @@ export default {
       this.labelValuesByKey[labelKey] = values
     },
 
+    // resetRestrictedSCM drops the branch a link narrowed to, keeping the rest of the
+    // filter, and brings the repository picker back.
     resetRestrictedSCM() {
-      const queryParams = { ...router.currentRoute.value.query }
-
-      delete queryParams.scmid
-      delete queryParams.filter
-
-      router.replace({ query: queryParams }).catch(() => {})
-
-      this.clearPersistedFilterState()
-      this.repository = ""
-      this.branch = ""
       this.restrictedSCM = ""
-      this.dateRange = [...DEFAULT_DATE_RANGE]
-      this.selectedLabels = [{ key: null, value: null }]
-      this.selectedResults = []
-      this.selectedOpenAction = null
-      this.getSCMSData()
-      this.refreshLabels()
-    },
-
-    prettifyURL: function(url) {
-       if (url === undefined) {
-           return "";
-       }
-
-       url = url.replace(/https?:\/\//, '');
-       url = url.replace(/http?:\/\//, '');
-       url = url.replace(/\/$/, '');
-       url = url.replace(/\.git$/, '');
-
-       return url;
-   },
-
-
-    getScmID(url, branch) {
-      return this.scms.find(scm => scm.URL === url && scm.Branch === branch)?.ID
-    },
-
-    getRepositoryBranches(repositoryUrl) {
-      const repositoryBranches = []
-
-      for (let i = 0; i < this.scms.length; i++) {
-        const scm = this.scms[i]
-        if (scm.URL !== repositoryUrl) {
-          continue
-        }
-
-        if (!repositoryBranches.includes(scm.Branch)) {
-          repositoryBranches.push(scm.Branch)
-        }
-      }
-
-      return repositoryBranches
+      this.applyFilter()
     },
 
     loadFilterFromURL() {
@@ -694,13 +474,7 @@ export default {
           return false
         }
 
-        if (Array.isArray(decoded.dateRange) && decoded.dateRange.length === 2) {
-          const start = Number(decoded.dateRange[0])
-          const end = Number(decoded.dateRange[1])
-          if (Number.isFinite(start) && Number.isFinite(end)) {
-            this.dateRange = [this.clampStep(start), this.clampStep(end)]
-          }
-        }
+        this.dateRange = sanitizeDateRange(decoded.dateRange, getMaxDateStep()) || this.dateRange
 
         if (Array.isArray(decoded.selectedLabels)) {
           const restoredLabels = decoded.selectedLabels
@@ -716,12 +490,7 @@ export default {
         this.selectedOpenAction = this.sanitizeOpenAction(decoded.selectedOpenAction)
 
         if (this.showRepositoryBranch) {
-          if (typeof decoded.repository === 'string') {
-            this.repository = decoded.repository
-          }
-          if (typeof decoded.branch === 'string') {
-            this.branch = decoded.branch
-          }
+          this.restoreRepositories(decoded)
         }
 
         return true
@@ -731,78 +500,11 @@ export default {
       }
     },
 
-    loadPersistedFilterState() {
-      try {
-        const rawValue = localStorage.getItem(FILTER_STORAGE_KEY)
-        if (!rawValue) {
-          return
-        }
-
-        const savedState = JSON.parse(rawValue)
-
-        if (Array.isArray(savedState.dateRange) && savedState.dateRange.length === 2) {
-          const start = Number(savedState.dateRange[0])
-          const end = Number(savedState.dateRange[1])
-          if (Number.isFinite(start) && Number.isFinite(end)) {
-            this.dateRange = [this.clampStep(start), this.clampStep(end)]
-          }
-        }
-
-        if (Array.isArray(savedState.selectedLabels)) {
-          const restoredLabels = savedState.selectedLabels
-            .filter((item) => item && typeof item === 'object')
-            .map((item) => ({
-              key: item.key || null,
-              value: item.value || null,
-            }))
-
-          this.selectedLabels = restoredLabels.length > 0 ? restoredLabels : [{ key: null, value: null }]
-        }
-
-        this.selectedResults = this.sanitizeResults(savedState.selectedResults)
-        this.selectedOpenAction = this.sanitizeOpenAction(savedState.selectedOpenAction)
-
-        if (this.showRepositoryBranch) {
-          if (typeof savedState.repository === 'string') {
-            this.repository = savedState.repository
-          }
-
-          if (typeof savedState.branch === 'string') {
-            this.branch = savedState.branch
-          }
-        }
-      } catch (error) {
-        console.warn('Unable to restore persisted SCM filter state', error)
-      }
-    },
-
-    persistFilterState() {
-      try {
-        const stateToPersist = {
-          dateRange: this.dateRange,
-          selectedLabels: this.selectedLabels,
-          selectedResults: this.selectedResults,
-          selectedOpenAction: this.selectedOpenAction,
-          repository: this.showRepositoryBranch ? this.repository : '',
-          branch: this.showRepositoryBranch ? this.branch : '',
-          updatedAt: new Date().toISOString(),
-        }
-
-        localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(stateToPersist))
-      } catch (error) {
-        console.warn('Unable to persist SCM filter state', error)
-      }
-    },
-
-    clearPersistedFilterState() {
-      try {
-        localStorage.removeItem(FILTER_STORAGE_KEY)
-      } catch (error) {
-        console.warn('Unable to clear persisted SCM filter state', error)
-      }
-    },
-
     applyFilter() {
+      // The picker shows why: the API refuses more.
+      if (isOverScmLimits(this.repositories, this.branches)) {
+        return
+      }
 
       const range = this.timeWindow()
       var newFilter = {
@@ -811,7 +513,17 @@ export default {
       }
 
       if (this.showRepositoryBranch) {
-        newFilter.scmid = this.getScmID(this.repository, this.branch)
+        if (this.isRestrictedSCM()) {
+          newFilter.scmid = this.restrictedSCM
+        } else {
+          const selection = scmSelection(this.repositories, this.branches, { withNoRepository: true })
+          if (selection.repositories.length > 0) {
+            newFilter.repositories = selection.repositories
+          }
+          if (selection.scmids.length > 0) {
+            newFilter.scmids = selection.scmids
+          }
+        }
       }
 
       // Build labels as map[string]string as expected by the API.
@@ -844,9 +556,9 @@ export default {
         newFilter.openAction = openAction;
       }
 
-      this.persistFilterState();
-
-      // Keep the URL in sync so the current filter is always shareable
+      // The URL is the only place the filter is kept: a reload, a bookmark or a shared
+      // link brings it back, and a view reached any other way starts from the default.
+      // Nothing is saved in the browser, so one view's filter never leaks into another.
       const urlState = {
         dateRange: this.dateRange,
         selectedLabels: this.selectedLabels,
@@ -854,87 +566,20 @@ export default {
         selectedOpenAction: this.selectedOpenAction,
       }
       if (this.showRepositoryBranch) {
-        urlState.repository = this.repository
-        urlState.branch = this.branch
+        urlState.repositories = this.repositories
+        urlState.branches = this.branches
       }
-      router.replace({
-        query: { ...router.currentRoute.value.query, filter: encodeFilterState(urlState) },
-      }).catch(() => {})
+      // router.replace is asynchronous: the route can still hold the scmid a reset just
+      // dropped, so it goes here too.
+      const query = { ...router.currentRoute.value.query, filter: encodeFilterState(urlState) }
+      if (!this.isRestrictedSCM()) {
+        delete query.scmid
+      }
+      router.replace({ query }).catch(() => {})
 
       this.$emit('update-filter', newFilter)
     },
 
-    cancelAutoUpdate() {
-      if (this.nowTicker) {
-        clearInterval(this.nowTicker);
-        this.nowTicker = null;
-      }
-    },
-
-    rangeIncludesNow() {
-      return Array.isArray(this.dateRange) && this.dateRange.includes(0)
-    },
-
-    syncNowAutoUpdate() {
-      if (!this.rangeIncludesNow()) {
-        this.cancelAutoUpdate();
-        return;
-      }
-
-      if (this.nowTicker) {
-        return;
-      }
-
-      this.nowTicker = setInterval(() => {
-        this.nowRefreshKey += 1;
-      }, 30000);
-    },
-
-    stepToDate(step) {
-      this.nowRefreshKey;
-      const now = new Date(Date.now())
-      const date = new Date(now)
-
-      if (step < 24) {
-        date.setHours(date.getHours() - step)
-      } else {
-        const daysAgo = step - 23
-        date.setDate(date.getDate() - daysAgo)
-      }
-
-      return date
-    },
-
-    // When space runs out, the weekday is the first thing we drop. The date next to it
-    // already implies it, and it takes about five characters on a line that barely fits
-    // on a phone.
-    formatHumanDate(date) {
-      return new Intl.DateTimeFormat(undefined, {
-        ...(this.isCompactDisplay ? {} : { weekday: 'short' }),
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      }).format(date)
-    },
-
-    describeRelativeStep(step) {
-      if (step === 0) {
-        return 'Now'
-      }
-
-      if (step < 24) {
-        return step === 1 ? '1 hour ago' : `${step} hours ago`
-      }
-
-      const daysAgo = step - 23
-      return daysAgo === 1 ? '1 day ago' : `${daysAgo} days ago`
-    },
-
-    stepToHumanDate(step) {
-      const date = this.stepToDate(step)
-      return this.formatHumanDate(date)
-    },
 
     getLabelValuesForIndex(index) {
       const labelKey = this.selectedLabels[index].key;
@@ -1013,83 +658,33 @@ export default {
   },
 
   watch: {
-      dateRange(val) {
-        this.syncNowAutoUpdate()
-
-        // Ensure start and end are never equal
-        if (val[0] === val[1]) {
-          if (val[0] === 0) {
-            // If at minimum, push end forward
-            this.$nextTick(() => {
-              this.dateRange = [0, 1]
-            })
-          } else {
-            // Otherwise, pull start backward
-            this.$nextTick(() => {
-              this.dateRange = [val[0] - 1, val[1]]
-            })
-          }
-          return
-        }
-
+      dateRange() {
         // Debounce label refresh to avoid an API call on every slider tick
         clearTimeout(this.debounceTimer)
         this.debounceTimer = setTimeout(() => {
           this.refreshLabels()
         }, 500)
       },
-      repository (val) {
-        var newRepositoryBranches = []
-        for (var i =0 ; i < this.scms.length; i++) {
-          if (this.scms[i].URL == val) {
-            if (newRepositoryBranches.includes(this.scms[i].Branch)) {
-              continue
-            }
-              newRepositoryBranches.push(this.scms[i].Branch)
-          }
-        }
-
-        if (newRepositoryBranches.length == 0) {
-          this.branches = []
-          this.branch = ""
-          return
-        }else {
-          this.branches = newRepositoryBranches
-          this.branch = newRepositoryBranches[0]
-        }
-      },
-
-      restrictedSCM () {
-        this.getSCMSData()
-      },
   },
 
   async created() {
     try {
-        const urlFilterLoaded = this.loadFilterFromURL()
-        if (!urlFilterLoaded) {
-          this.loadPersistedFilterState()
-        }
+        this.loadFilterFromURL()
         if (this.hasActiveAdvancedFilters) {
           this.expandedPanels = [0]
         }
-        this.syncNowAutoUpdate()
-
         if (this.showRepositoryBranch) {
-          if (router.currentRoute.value.query.scmid != undefined) {
-            this.restrictedSCM = router.currentRoute.value.query.scmid
-          } else {
-            this.getSCMSData()
+          const scmid = router.currentRoute.value.query.scmid
+          if (typeof scmid === 'string' && scmid.trim() !== '') {
+            this.restrictedSCM = scmid.trim()
           }
-          await this.refreshLabels()
-        } else {
-          // When not showing repository/branch selectors, emit the initial
-          // time-range filter directly so child components get the correct filter.
-          this.$emit('loaded', false)
-          await this.refreshLabels()
-          this.applyFilter()
-          this.$emit('loaded', true)
+          // The repository list only feeds the picker: the filter applies without it.
+          this.getSCMSData()
         }
+        this.$emit('loaded', false)
+        await this.refreshLabels()
+        this.applyFilter()
+        this.$emit('loaded', true)
     } catch (error) {
       console.error(error);
     }
@@ -1097,37 +692,3 @@ export default {
 }
 </script>
 
-<style scoped>
-/* Plain text instead of a readonly text field. A solo variant uses about 32px of input
-   padding on each side, which is most of the room a phone has for a date, and the box
-   suggests a value the reader could type into. Text also wraps where an input clips, so
-   a longer locale format goes onto a second line instead of losing its end. */
-.date-range-value {
-  font-size: 0.85rem;
-  line-height: 1.25;
-}
-
-.date-range-hint {
-  font-size: 0.75rem;
-  line-height: 1.25;
-}
-
-/* Kept in step with isCompactDisplay, which drops the weekday at the same width. */
-@media (max-width: 600px) {
-  .date-range-value {
-    font-size: 0.8125rem;
-  }
-
-  .date-range-hint {
-    font-size: 0.75rem;
-  }
-}
-
-/* The tick labels keep their default size on a wide track and shrink on a narrow one.
-   That gives the three remaining anchors enough room not to overlap at 320px. */
-@media (max-width: 960px) {
-  .v-slider :deep(.v-slider-track__tick-label) {
-    font-size: 0.75rem;
-  }
-}
-</style>

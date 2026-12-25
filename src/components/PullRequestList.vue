@@ -200,13 +200,13 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import LoadError from '@/components/LoadError.vue'
 import { apiFetch, describeLoadError } from '@/composables/api'
+import { describeChangeError } from '@/composables/change'
 import { currentReturnTo, login, useAuth } from '@/composables/auth'
 import { filterRequestBody } from '@/composables/filter'
 import { formatAbsoluteDate, toRelativeTime } from '@/composables/date'
 import { extractGitURLInfo } from '@/composables/git'
 import { getPipelineResultText, getStatusColor, getStatusIcon, OPEN_ACTION_ICON } from '@/composables/status'
 import { markUpdated, useLiveRefresh, useNow } from '@/composables/live'
-import { isAuthEnabled } from '@/composables/runtime'
 import { safeHttpUrl, shortRepository } from '@/composables/url'
 
 const props = defineProps({
@@ -418,35 +418,6 @@ function daysLabel(days) {
   return days === 1 ? '1 day' : `${days} days`
 }
 
-// describeChangeError explains why an acknowledgement request failed. what names the
-// change, such as "acknowledge Bump dependency". A 401 offers to sign in only when this
-// frontend has sign-in enabled and the reader is signed out; signing in again would only
-// return the session the API just refused.
-function describeChangeError(failure, what) {
-  const status = failure?.status
-
-  if (!status) {
-    return { text: `Could not ${what}: the Udash API could not be reached. Check your connection, then try again.` }
-  }
-
-  if (status === 401) {
-    if (!isAuthEnabled) {
-      return { text: `Could not ${what}: the Udash API wants somebody signed in, and sign-in is turned off in this frontend (AUTH_ENABLED).` }
-    }
-    if (isAuthenticated.value) {
-      return { text: `Could not ${what}: the Udash API did not accept your session. Sign out, then sign in again.` }
-    }
-    return { text: `Sign in to ${what}.`, signIn: true }
-  }
-
-  if (status === 403) {
-    return { text: `Your account is not allowed to ${what}.` }
-  }
-
-  const detail = failure.message && !failure.message.startsWith('HTTP error!') ? ` ${failure.message}` : ''
-  return { text: `Could not ${what} (HTTP ${status}).${detail}` }
-}
-
 // signIn returns to this page after login so the reader can try again.
 function signIn() {
   login(currentReturnTo()).catch(() => {
@@ -474,7 +445,7 @@ async function changeAcknowledgement(row, what, request) {
     await request()
   } catch (failure) {
     // A failure is reported even if the reader moved to another list.
-    changeError.value = describeChangeError(failure, `${what} ${row.title}`)
+    changeError.value = describeChangeError(failure, `${what} ${row.title}`, isAuthenticated.value)
     return false
   } finally {
     delete busy[row.key]

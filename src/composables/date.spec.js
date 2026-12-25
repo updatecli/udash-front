@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  FILTER_STORAGE_KEY,
+  sanitizeDateRange,
   formatAbsoluteDate,
   formatToLayout,
-  getEndTimeFromStorage,
-  getStartTimeFromStorage,
   parseApiDate,
   stepToISO,
   toRelativeTime,
@@ -78,31 +76,19 @@ describe('date range steps', () => {
     expect(stepToISO(24)).toBe('2026-09-21 12:00:00+00:00')
     expect(stepToISO(30)).toBe('2026-09-15 12:00:00+00:00')
   })
+})
 
-  it('reads the range from the stored filter, the furthest step being the start', () => {
-    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({ dateRange: [0, 24] }))
-    expect(getStartTimeFromStorage()).toBe('2026-09-21 12:00:00+00:00')
-    expect(getEndTimeFromStorage()).toBe('2026-09-22 12:00:00+00:00')
+describe('sanitizeDateRange', () => {
+  it('clamps, orders and keeps the ends apart', () => {
+    expect(sanitizeDateRange([0, 400], 53)).toEqual([0, 53])
+    expect(sanitizeDateRange([24, 0], 53)).toEqual([0, 24])
+    expect(sanitizeDateRange([5, 5], 53)).toEqual([4, 5])
+    expect(sanitizeDateRange([0, 0], 53)).toEqual([0, 1])
+    expect(sanitizeDateRange([90, 90], 53)).toEqual([52, 53])
   })
 
-  it.each([
-    ['nothing stored', null],
-    ['no range', JSON.stringify({})],
-    ['a range of the wrong length', JSON.stringify({ dateRange: [0] })],
-    ['a range that is not numbers', JSON.stringify({ dateRange: ['a', 'b'] })],
-  ])('returns null with %s', (_, stored) => {
-    if (stored !== null) {
-      localStorage.setItem(FILTER_STORAGE_KEY, stored)
-    }
-    expect(getStartTimeFromStorage()).toBeNull()
-    expect(getEndTimeFromStorage()).toBeNull()
-  })
-
-  it('returns null rather than throwing on corrupt storage', () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    localStorage.setItem(FILTER_STORAGE_KEY, '{not json')
-    expect(getStartTimeFromStorage()).toBeNull()
-    expect(getEndTimeFromStorage()).toBeNull()
-    error.mockRestore()
+  it('rejects what is not a range', () => {
+    expect(sanitizeDateRange('x', 53)).toBeNull()
+    expect(sanitizeDateRange([1, 'a'], 53)).toBeNull()
   })
 })

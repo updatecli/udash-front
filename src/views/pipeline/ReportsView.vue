@@ -23,6 +23,24 @@
           @update-filter="updateFilter"
           @loaded="setFilterLoaded"
         />
+
+        <!-- Set by a link from the inventory or a pipeline's source. Like the rest of the
+             filter, it narrows the whole page: the summary, the pull requests and the
+             reports. -->
+        <div v-if="packageFilter.purl" class="package-filter mt-3">
+          <v-chip
+            closable
+            variant="tonal"
+            prepend-icon="mdi-package-variant-closed"
+            :close-label="`Stop filtering on ${packageFilter.purl}`"
+            @click:close="clearPackageFilter"
+          >
+            Handling&nbsp;<span class="text-mono">{{ packageLabel }}</span>
+          </v-chip>
+          <span v-if="packageFilter.version" class="text-body-small text-medium-emphasis">
+            Reports show the latest run of each pipeline.
+          </span>
+        </div>
       </v-col>
     </v-row>
     <v-row>
@@ -35,17 +53,20 @@
             Latest results
           </h2>
           <p class="text-body-small text-medium-emphasis mb-0">
-            Result of the most recent run of each pipeline on this branch. Select a result to filter the reports below.
+            Result of the most recent run of each pipeline<template v-if="packageFilter.purl"> handling <span class="text-mono">{{ packageLabel }}</span></template><template v-if="filter.scmid"> on this branch</template>. Select a result to filter the reports below.
           </p>
         </div>
 
         <PipelineSCMSummary
           v-if="isFilterLoaded"
           :hideButton=true
-          :filter="filter"
+          :filter="reportsFilter"
           :fullWidth=true
           :disableLinks=true
-          :hideRepositoryTitle=true
+          :hideRepositoryTitle="!!filter.scmid"
+          :show-activity="false"
+          start-collapsed
+          hide-empty-branches
           @update-filter="updateFilter"
           @toggle-result="toggleResult"
           @loaded="setSummaryLoaded"
@@ -60,7 +81,7 @@
         cols="12"
       >
         <PullRequestList
-          :filter="filter"
+          :filter="reportsFilter"
           paginated
           :limit="5"
           heading-class="text-title-large"
@@ -88,7 +109,7 @@
 
         <PipelineReports
           v-if="isFilterLoaded"
-          :filter="filter"
+          :filter="reportsFilter"
           @update-filter="updateFilter"
           @loaded="setReportsLoaded"
         />
@@ -106,6 +127,7 @@ import PullRequestList from '../../components/PullRequestList.vue';
 
 import PipelineSCMSummary from '../../components/scm/_summary.vue';
 import PipelineSCMFilter from '../../components/scm/_filter.vue';
+import { parsePurl } from '@/composables/inventory';
 
 export default {
   name: 'PipelineReportsView',
@@ -125,7 +147,30 @@ export default {
     isReportsLoaded: false,
     isLoading: true,
     filter: {},
+    packagePurl: '',
+    packageVersion: '',
   }),
+
+  computed: {
+    // packageFilter is the package the page is narrowed to, from the purl and version
+    // parameters a link set. It reads them through packagePurl and packageVersion, which
+    // only change with them: the scm filter rewrites the query on every apply, and a new
+    // object here would refetch the reports and send them back to the first page.
+    packageFilter() {
+      return { purl: this.packagePurl, version: this.packagePurl ? this.packageVersion : '' }
+    },
+    packageLabel() {
+      const name = parsePurl(this.packageFilter.purl)?.name || this.packageFilter.purl
+      return this.packageFilter.version ? `${name} ${this.packageFilter.version}` : name
+    },
+    // reportsFilter is the filter every section reads: the scm filter's, plus the package.
+    reportsFilter() {
+      if (!this.packageFilter.purl) {
+        return this.filter
+      }
+      return { ...this.filter, ...this.packageFilter }
+    },
+  },
 
   watch: {
     isFilterLoaded: function() {
@@ -144,6 +189,18 @@ export default {
           this.isLoading = false
         }, 10000)
       }
+    },
+    '$route.query.purl': {
+      handler(value) {
+        this.packagePurl = typeof value === 'string' ? value : ''
+      },
+      immediate: true,
+    },
+    '$route.query.version': {
+      handler(value) {
+        this.packageVersion = typeof value === 'string' ? value : ''
+      },
+      immediate: true,
     },
     filter: function() {
       // If the filter is changed, we need to wait for the summary and reports to be updated
@@ -169,6 +226,12 @@ export default {
     },
     setReportsLoaded: function(state) {
       this.isReportsLoaded = state;
+    },
+    clearPackageFilter: function() {
+      const query = { ...this.$route.query }
+      delete query.purl
+      delete query.version
+      this.$router.replace({ query }).catch(() => {})
     },
     updateFilter: function(filter) {
       this.filter = filter;
@@ -200,6 +263,13 @@ export default {
 </script>
 
 <style scoped>
+.package-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
 .reports-note {
   margin: 0 0 8px;
 }

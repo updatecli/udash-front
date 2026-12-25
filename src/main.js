@@ -12,6 +12,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import router from './router'
 import { initAuth, consumeReturnTo } from '@/composables/auth'
+import { clearRetiredStorage } from '@/composables/runtime'
 
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -32,6 +33,8 @@ const highlightDirective = {
 }
 
 async function bootstrap() {
+  clearRetiredStorage()
+
   const app = createApp(App)
     .use(router)
     .use(vuetify)

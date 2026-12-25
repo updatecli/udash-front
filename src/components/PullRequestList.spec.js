@@ -122,6 +122,13 @@ describe('PullRequestList', () => {
     expect(lastBody()).toEqual({ results: ['✗'], scmid: 'scm-1', limit: 5, page: 1 })
   })
 
+  it('narrows the pull requests to the pipelines handling the package the filter picked', async () => {
+    answer({ data: [], total_count: 0 })
+    await mountList({ filter: { purl: 'pkg:docker/library/nginx', version: '1.27.2' } })
+
+    expect(lastBody()).toEqual({ purl: 'pkg:docker/library/nginx', version: '1.27.2', limit: 5, page: 1 })
+  })
+
   it('lists a pull request with its repository, age and pipeline', async () => {
     answer({ data: [action(7)], total_count: 1 })
     const wrapper = await mountList()

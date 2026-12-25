@@ -79,6 +79,19 @@ export function getStorageKey(id) {
   return `udash.${id}:${getAppBasePath()}`
 }
 
+// RETIRED_STORAGE_IDS are the filters browsers used to keep. Filters now live in the URL
+// only, so one view's filter cannot leak into another.
+const RETIRED_STORAGE_IDS = ['scm.filter.v1', 'scm.summary.collapse.v2', 'inventory.filter.v1']
+
+// clearRetiredStorage removes what an older version saved under those ids.
+export function clearRetiredStorage() {
+  try {
+    RETIRED_STORAGE_IDS.forEach((id) => localStorage.removeItem(getStorageKey(id)))
+  } catch (error) {
+    console.warn('Unable to clear retired filter storage', error)
+  }
+}
+
 // getMaxHistoryDays returns how many days of history the UI may offer, falling back
 // to the default whenever the value is missing or unusable.
 export function getMaxHistoryDays() {

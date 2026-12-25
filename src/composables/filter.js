@@ -6,6 +6,8 @@
 // applied, so anything building a link to a filtered view has to speak the same
 // format, which is why these live here rather than inside that component.
 
+import { sanitizeRepositories, sanitizeScmIds } from '@/composables/scm'
+
 export function encodeBase64UrlUtf8(value) {
   const bytes = new TextEncoder().encode(value)
   let binary = ''
@@ -76,6 +78,24 @@ export function filterRequestBody(filter) {
 
   if (Array.isArray(filter?.results) && filter.results.length > 0) {
     body.results = filter.results
+  }
+
+  // Every branch of any of these repositories, or any of these branches.
+  const repositories = sanitizeRepositories(filter?.repositories)
+  if (repositories.length > 0) {
+    body.repositories = repositories
+  }
+  const scmids = sanitizeScmIds(filter?.scmids)
+  if (scmids.length > 0) {
+    body.scmids = scmids
+  }
+
+  // The pipelines handling a package now, or a version of it, according to the inventory.
+  if (typeof filter?.purl === 'string' && filter.purl) {
+    body.purl = filter.purl
+    if (typeof filter.version === 'string' && filter.version) {
+      body.version = filter.version
+    }
   }
 
   return body

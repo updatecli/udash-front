@@ -62,6 +62,17 @@ describe('base path', () => {
     expect(runtime.getDashboardUrl()).toBe(`${window.location.origin}/udash`)
     expect(runtime.getStorageKey('scm.filter.v1')).toBe('udash.scm.filter.v1:/udash/')
   })
+
+  it('clears the filters older versions saved, and keeps the theme', async () => {
+    const runtime = await loadRuntime({ APP_BASE_PATH: 'udash' })
+    const keys = ['scm.filter.v1', 'scm.summary.collapse.v2', 'inventory.filter.v1', 'theme']
+    keys.forEach((id) => localStorage.setItem(runtime.getStorageKey(id), '{}'))
+
+    runtime.clearRetiredStorage()
+
+    expect(Object.keys(localStorage)).toEqual([runtime.getStorageKey('theme')])
+    localStorage.clear()
+  })
 })
 
 describe('getMaxHistoryDays', () => {

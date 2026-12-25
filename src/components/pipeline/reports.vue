@@ -15,7 +15,8 @@
           <div class="empty-state">
             <v-icon size="96" class="text-medium-emphasis" aria-hidden="true">mdi-alert-decagram-outline</v-icon>
             <h3 class="text-headline-small mt-6 mb-2 font-weight-medium">No reports match this filter</h3>
-            <p class="text-medium-emphasis mb-0">Widen the date range or clear the advanced filter.</p>
+            <p v-if="filter?.purl" class="text-medium-emphasis mb-0">No pipeline handling this package reported in this range. Remove the package filter, or widen the date range.</p>
+            <p v-else class="text-medium-emphasis mb-0">Widen the date range or clear the advanced filter.</p>
           </div>
         </v-col>
       </v-row>
@@ -146,6 +147,7 @@ import { apiFetch, describeLoadError } from '@/composables/api';
 import { markUpdated, subscribeRefresh, useNow } from '@/composables/live';
 import { formatAbsoluteDate, toRelativeTime } from '@/composables/date';
 import LoadError from '../LoadError.vue';
+import { sanitizeRepositories, sanitizeScmIds } from '@/composables/scm';
 
 export default {
   name: 'PipelinesTable',
@@ -273,6 +275,15 @@ export default {
         requestBody.scmid = this.filter.scmid
       }
 
+      const repositories = sanitizeRepositories(this.filter?.repositories)
+      if (repositories.length > 0) {
+        requestBody.repositories = repositories
+      }
+      const scmids = sanitizeScmIds(this.filter?.scmids)
+      if (scmids.length > 0) {
+        requestBody.scmids = scmids
+      }
+
       if (this.filter?.sourceid) {
         requestBody.sourceid = this.filter.sourceid
       }
@@ -283,6 +294,17 @@ export default {
 
       if (this.filter?.targetid) {
         requestBody.targetid = this.filter.targetid
+      }
+
+      // The pipelines handling a package, or a version of it, according to the inventory.
+      if (this.filter?.purl) {
+        requestBody.purl = this.filter.purl
+        if (this.filter.version) {
+          requestBody.version = this.filter.version
+          // The version comes from the inventory, which only knows what each pipeline
+          // handles now: the API refuses it on anything but the latest reports.
+          requestBody.latest = true
+        }
       }
 
       if (this.filter?.startTime && this.filter?.endTime) {
