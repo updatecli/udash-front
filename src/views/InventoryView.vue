@@ -32,6 +32,7 @@
           density="comfortable"
           variant="outlined"
           divided
+          selected-class="v-btn--active bg-primary"
           class="inventory-views mb-4"
           aria-label="Inventory view"
           @update:model-value="setView"
