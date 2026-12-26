@@ -44,6 +44,12 @@ const allRoutes = [
     meta: { requiresRead: true }
   },
   {
+    path: "/vulnerabilities",
+    name: "vulnerabilities",
+    component: () => import('../views/VulnerabilitiesView.vue'),
+    meta: { requiresRead: true }
+  },
+  {
     path: "/profile",
     name: "profile",
     component: () => import('../views/ProfileView.vue'),

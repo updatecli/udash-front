@@ -39,6 +39,17 @@ export function toRelativeTime(raw, now = Date.now()) {
     return formatAbsoluteDate(date)
 }
 
+// formatDay shows the day of a date without its time, for dates such as a publication
+// where the time of day says nothing.
+export function formatDay(raw) {
+    const date = parseApiDate(raw)
+    if (Number.isNaN(date.getTime())) {
+        return ''
+    }
+
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
+}
+
 export function formatAbsoluteDate(raw) {
     const date = parseApiDate(raw)
     if (Number.isNaN(date.getTime())) {

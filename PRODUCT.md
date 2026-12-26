@@ -53,6 +53,7 @@ Success is a triager who can tell within seconds which repositories and branches
   - Reports: filter, status overview, report table
   - Report detail: sources, conditions, targets, actions, graph, console output, changelog
   - Inventory: one group per package, headed by a summary of its repositories (how many, how many behind, how many run each version), with its first five repository branches under it, each with the version in use there next to the version available (`1.25.0 → 1.27.3`), and which versions are ignored. It narrows by ecosystem, the purl type, such as `docker` or `golang`, and by package: part of a name (`nginx`, in every ecosystem) or a full package URL for one package and its versions. Values that are not versions, such as a file a target rewrites whole, are shortened and marked "unrecognised value"
+  - Vulnerabilities: the advisories, such as CVEs, that vulnerability databases like osv.dev report against the package versions of the inventory, the most severe first. It searches by advisory id (matched in full against the id and its aliases), by package (part of a name or a package URL, with a version), by severity, ecosystem and Git repository, "No Git repository" included. An opened advisory lists the inventory package versions it affects, each linking to the inventory and to the reports of the pipelines handling it. Severity is graded by weight, never by the red or amber reserved for results.
   - About
   - Profile and API tokens: auth only
 - **Result semantics (binding):**

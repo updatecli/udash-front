@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   sanitizeDateRange,
   formatAbsoluteDate,
+  formatDay,
   formatToLayout,
   parseApiDate,
   stepToISO,
@@ -51,6 +52,13 @@ describe('toRelativeTime', () => {
   it('returns an empty string for an unreadable date', () => {
     expect(toRelativeTime('nope', NOW.getTime())).toBe('')
     expect(formatAbsoluteDate('nope')).toBe('')
+    expect(formatDay('nope')).toBe('')
+  })
+
+  it('shows a day without its time', () => {
+    const raw = '2026-10-08T22:31:09Z'
+    expect(formatDay(raw)).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(raw)))
+    expect(formatDay(raw)).not.toContain('22')
   })
 })
 

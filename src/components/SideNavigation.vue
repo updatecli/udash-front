@@ -11,6 +11,8 @@
       <v-list-item prepend-icon="mdi-home-city" title="Home" to="/" value="home"></v-list-item>
       <v-list-item prepend-icon="mdi-package-variant-closed" v-if="canReadData" title="Inventory" to="/inventory"
         value="inventory"></v-list-item>
+      <v-list-item prepend-icon="mdi-shield-bug-outline" v-if="canReadData" title="Vulnerabilities"
+        to="/vulnerabilities" value="vulnerabilities"></v-list-item>
       <!-- Data pages, so they follow canReadData rather than the session: an open or
                public instance shows them to anonymous visitors, a private one does not. -->
       <v-list-item prepend-icon="mdi-book-open-variant" v-if="canReadData" title="Reports" to="/pipeline/reports"
