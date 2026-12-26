@@ -3,6 +3,9 @@ import {
   sanitizeDateRange,
   formatAbsoluteDate,
   formatDay,
+  describeOpenRange,
+  getMaxDateStep,
+  openWindow,
   formatToLayout,
   parseApiDate,
   stepToISO,
@@ -98,5 +101,30 @@ describe('sanitizeDateRange', () => {
   it('rejects what is not a range', () => {
     expect(sanitizeDateRange('x', 53)).toBeNull()
     expect(sanitizeDateRange([1, 'a'], 53)).toBeNull()
+  })
+})
+
+describe('open ranges', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('leaves out the bounds an open range does not have', () => {
+    const max = getMaxDateStep()
+    expect(openWindow([0, max])).toEqual({ after: '', before: '' })
+    expect(openWindow([0, 24])).toEqual({ after: '2026-09-21 12:00:00+00:00', before: '' })
+    expect(openWindow([25, max])).toEqual({ after: '', before: '2026-09-20 12:00:00+00:00' })
+  })
+
+  it('describes them', () => {
+    const max = getMaxDateStep()
+    expect(describeOpenRange([0, max])).toBe('Any time')
+    expect(describeOpenRange([25, max])).toBe('Until 2 days ago')
+    expect(describeOpenRange([0, 30])).toBe('Last 7 days')
   })
 })

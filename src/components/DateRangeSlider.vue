@@ -6,8 +6,14 @@
        the one that starts the range. -->
   <v-row class="mb-0">
     <v-col cols="6" class="text-left">
-      <div class="date-range-value">{{ stepToHumanDate(modelValue[1]) }}</div>
-      <div class="date-range-hint text-medium-emphasis">{{ describeRelativeStep(modelValue[1]) }}</div>
+      <template v-if="isUnbounded(modelValue[1])">
+        <div class="date-range-value">Any time</div>
+        <div class="date-range-hint text-medium-emphasis">No lower limit</div>
+      </template>
+      <template v-else>
+        <div class="date-range-value">{{ stepToHumanDate(modelValue[1]) }}</div>
+        <div class="date-range-hint text-medium-emphasis">{{ describeRelativeStep(modelValue[1]) }}</div>
+      </template>
     </v-col>
     <v-col cols="6" class="text-right">
       <div class="date-range-value">{{ stepToHumanDate(modelValue[0]) }}</div>
@@ -54,6 +60,12 @@ export default {
       type: Boolean,
       default: false,
     },
+    // unboundedOldest makes the far end mean "any time" rather than the history window,
+    // for dates the reports history does not bound, such as when an advisory was found.
+    unboundedOldest: {
+      type: Boolean,
+      default: false,
+    },
   },
 
   emits: ['update:modelValue'],
@@ -90,8 +102,10 @@ export default {
       // about 190px, enough for the two ends and one anchor between them. We keep the
       // middle anchor because the scale is not linear (an hour and a day are both one
       // step), and the two ends alone would be misleading.
+      const farEnd = this.unboundedOldest ? 'any time' : `${maxDays} days`
+
       if (this.hasCrowdedTicks) {
-        ticks[this.toSliderValue(maxDays + DAY_STEP_OFFSET)] = `${maxDays} days`
+        ticks[this.toSliderValue(maxDays + DAY_STEP_OFFSET)] = farEnd
         ticks[this.toSliderValue(DAY_STEP_OFFSET + 1)] = '1 day'
         ticks[this.toSliderValue(0)] = 'now'
         return ticks
@@ -112,6 +126,9 @@ export default {
       dayAnchors.forEach((days) => {
         ticks[this.toSliderValue(days + DAY_STEP_OFFSET)] = days === 1 ? '1 day' : `${days} days`
       })
+      if (this.unboundedOldest) {
+        ticks[this.toSliderValue(maxDays + DAY_STEP_OFFSET)] = farEnd
+      }
 
       return ticks
     },
@@ -155,6 +172,10 @@ export default {
 
   methods: {
     describeRelativeStep,
+
+    isUnbounded(step) {
+      return this.unboundedOldest && step >= this.maxDateStep
+    },
 
     // update keeps the two ends apart: an empty range would match nothing.
     update([newest, oldest]) {

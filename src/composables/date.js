@@ -171,6 +171,28 @@ export function dateRangeWindow([newest, oldest]) {
     }
 }
 
+// openWindow turns a range whose oldest end may mean "any time", as the date slider
+// draws it with unboundedOldest, into optional bounds: after is empty at the far end,
+// before is empty when the range reaches now. It reads the clock on every call.
+export function openWindow([newest, oldest], maxStep = getMaxDateStep()) {
+    return {
+        after: oldest >= maxStep ? '' : stepToISO(oldest),
+        before: newest <= 0 ? '' : stepToISO(newest),
+    }
+}
+
+// describeOpenRange summarises such a range: "Any time", "Until 2 days ago", or what
+// describeDateRange says of a bounded one.
+export function describeOpenRange([newest, oldest], maxStep = getMaxDateStep()) {
+    if (oldest < maxStep) {
+        return describeDateRange([newest, oldest])
+    }
+    if (newest <= 0) {
+        return 'Any time'
+    }
+    return `Until ${describeRelativeStep(newest).toLowerCase()}`
+}
+
 // sanitizeDateRange returns a restored range kept inside [0, maxStep], ordered as
 // [newest, oldest] with its ends apart, or null when the value is not a range. A range saved while the instance allowed more history would
 // otherwise survive a lowered MAX_HISTORY_DAYS and keep querying beyond it.
