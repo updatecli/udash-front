@@ -67,17 +67,9 @@
               <th scope="rowgroup" class="cell--main">
                 <div class="package-cell">
                   <div class="package-cell__text">
-                    <!-- The name leads, as the packages are sorted on it; the type follows,
-                         as it sorts packages sharing a name. -->
+                    <!-- The ecosystem leads, as on the vulnerabilities page, so a package
+                         reads the same on both. -->
                     <span class="package-cell__title">
-                      <!-- A button, not a link: it narrows this page rather than going
-                           somewhere. It still looks like a link, since that is what it does. -->
-                      <button
-                        type="button"
-                        class="package-cell__name"
-                        :title="`Show only ${group.purl}`"
-                        @click="$emit('select-package', group.purl)"
-                      >{{ packageName(group) }}</button>
                       <v-chip
                         size="small"
                         variant="tonal"
@@ -87,6 +79,14 @@
                         :disabled="!parsePurl(group.purl)"
                         @click="$emit('select-type', parsePurl(group.purl)?.type)"
                       >{{ parsePurl(group.purl)?.type || '?' }}</v-chip>
+                      <!-- A button, not a link: it narrows this page rather than going
+                           somewhere. It still looks like a link, since that is what it does. -->
+                      <button
+                        type="button"
+                        class="package-cell__name"
+                        :title="`Show only ${group.purl}`"
+                        @click="$emit('select-package', group.purl)"
+                      >{{ packageName(group) }}</button>
                     </span>
                     <span
                       v-if="parsePurl(group.purl)?.qualifiers"
