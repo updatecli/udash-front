@@ -236,7 +236,10 @@ const filterSummary = computed(() => {
   return parts.join(' · ')
 })
 
-const hasActiveFilter = computed(() => !!(text(packageQuery.value) || types.value.length || repositories.value.length || role.value || skipped.value || outdated.value))
+// A date range of its own is a filter too: only the default one is not.
+const isDefaultDateRange = computed(() => dateRange.value.join() === defaultDateRange().join())
+
+const hasActiveFilter = computed(() => !!(text(packageQuery.value) || types.value.length || repositories.value.length || role.value || skipped.value || outdated.value || !isDefaultDateRange.value))
 
 const validPackage = validatePackageQuery
 

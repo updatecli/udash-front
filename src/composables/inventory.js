@@ -155,8 +155,10 @@ export function inventoryRequestBody(filter) {
     delete body.version
   }
 
-  // A name searches across packages; a package URL already picks one.
-  const name = typeof filter?.name === 'string' ? filter.name.trim() : ''
+  // A name searches across packages; a package URL already picks one. It goes in lower
+  // case, as the API reads it and validatePackageQuery measures it: lower case can take
+  // more bytes, as İ does.
+  const name = typeof filter?.name === 'string' ? filter.name.trim().toLowerCase() : ''
   if (name && !body.purl) {
     body.name = truncateUtf8(name, MAX_NAME_LENGTH)
   }

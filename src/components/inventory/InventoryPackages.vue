@@ -389,7 +389,9 @@ async function load({ silent = false } = {}) {
     // A refresh reads again the repositories "Show all" read.
     await Promise.all(loaded
       .filter((group) => morePages.has(group.purl))
-      .map((group) => readMore(group, morePages.get(group.purl)).catch(() => {})))
+      .map(async (group) => {
+        group.scm_packages = await readMore(group, morePages.get(group.purl))
+      }).map((reading) => reading.catch(() => {})))
     if (id !== requestId) return
 
     groups.value = loaded
@@ -412,7 +414,7 @@ async function load({ silent = false } = {}) {
   }
 }
 
-// readMore replaces the repositories of a package with its first pages of MORE_LIMIT.
+// readMore reads the first pages of MORE_LIMIT repositories of a package.
 async function readMore(group, pages) {
   const rows = []
   for (let p = 1; p <= pages; p++) {
@@ -422,20 +424,34 @@ async function readMore(group, pages) {
     })
     rows.push(...(data?.scm_packages || []))
   }
-  group.scm_packages = rows
+  return rows
 }
 
+// loadMore applies what it read to the group on screen when it answers: ignoring a
+// version meanwhile replaces the group objects, and a new load or filter drops it.
 async function loadMore(group) {
   const pages = (morePages.get(group.purl) || 0) + 1
+  const load = requestId
+  const current = () => (load === requestId ? groups.value.find((g) => g.purl === group.purl) : null)
   group.loadingMore = true
   group.moreError = null
   try {
-    await readMore(group, pages)
-    morePages.set(group.purl, pages)
+    const rows = await readMore(group, pages)
+    const target = current()
+    if (target) {
+      target.scm_packages = rows
+      morePages.set(group.purl, pages)
+    }
   } catch (error) {
-    group.moreError = describeLoadError(error, 'the repositories')
+    const target = current()
+    if (target) {
+      target.moreError = describeLoadError(error, 'the repositories')
+    }
   } finally {
-    group.loadingMore = false
+    const target = current()
+    if (target) {
+      target.loadingMore = false
+    }
   }
 }
 
