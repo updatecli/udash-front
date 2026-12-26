@@ -37,7 +37,10 @@
           >
             Handling&nbsp;<span class="text-mono">{{ packageLabel }}</span>
           </v-chip>
-          <span v-if="packageFilter.version" class="text-body-small text-medium-emphasis">
+          <span v-if="versionError" class="text-body-small text-error" role="alert">
+            {{ versionError }}. Remove the package filter, or correct the version in the link.
+          </span>
+          <span v-else-if="packageFilter.version" class="text-body-small text-medium-emphasis">
             Reports show the latest run of each pipeline.
           </span>
         </div>
@@ -58,7 +61,7 @@
         </div>
 
         <PipelineSCMSummary
-          v-if="isFilterLoaded"
+          v-if="isSearchable"
           :hideButton=true
           :filter="reportsFilter"
           :fullWidth=true
@@ -76,7 +79,7 @@
     </v-row>
     <!-- The pull requests still open on what the filter selects, once each, whichever page
          of reports below they come from. -->
-    <v-row v-if="isFilterLoaded && filter.openAction !== false">
+    <v-row v-if="isSearchable && filter.openAction !== false">
       <v-col
         cols="12"
       >
@@ -91,7 +94,7 @@
       </v-col>
     </v-row>
     <p
-      v-else-if="isFilterLoaded"
+      v-else-if="isSearchable"
       class="reports-note text-body-small text-medium-emphasis"
     >
       Pull requests are hidden while the filter keeps only pipelines without one.
@@ -108,7 +111,7 @@
         </div>
 
         <PipelineReports
-          v-if="isFilterLoaded"
+          v-if="isSearchable"
           :filter="reportsFilter"
           @update-filter="updateFilter"
           @loaded="setReportsLoaded"
@@ -127,7 +130,7 @@ import PullRequestList from '../../components/PullRequestList.vue';
 
 import PipelineSCMSummary from '../../components/scm/_summary.vue';
 import PipelineSCMFilter from '../../components/scm/_filter.vue';
-import { parsePurl } from '@/composables/inventory';
+import { parsePurl, validateVersion } from '@/composables/inventory';
 
 export default {
   name: 'PipelineReportsView',
@@ -162,6 +165,15 @@ export default {
     packageLabel() {
       const name = parsePurl(this.packageFilter.purl)?.name || this.packageFilter.purl
       return this.packageFilter.version ? `${name} ${this.packageFilter.version}` : name
+    },
+    // versionError tells a version from a link the API would refuse, such as one without
+    // a digit: the searches wait until the package filter is removed.
+    versionError() {
+      const result = this.packageFilter.version ? validateVersion(this.packageFilter.version) : true
+      return result === true ? '' : result
+    },
+    isSearchable() {
+      return this.isFilterLoaded && !this.versionError
     },
     // reportsFilter is the filter every section reads: the scm filter's, plus the package.
     reportsFilter() {
@@ -253,6 +265,10 @@ export default {
       this.$refs.scmFilter?.toggleResultWithOpenAction(result, openAction ? 'open' : 'none');
     },
     isAllComponentsLoaded: function() {
+      // A version the API refuses searches nothing: there is nothing to wait for.
+      if (this.isFilterLoaded && this.versionError) {
+        return true
+      }
       if (this.isFilterLoaded && this.isSummaryLoaded && this.isReportsLoaded) {
         return true
       }

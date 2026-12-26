@@ -58,9 +58,10 @@ describe('sanitizeBranches', () => {
     expect(sanitizeBranches('s1')).toEqual([])
   })
 
-  it('keeps at most the branches the API accepts', () => {
+  it('keeps branches past the limit, which the filter then refuses rather than widening a repository', () => {
     const many = Array.from({ length: MAX_BRANCHES + 3 }, (_, i) => ({ id: `s${i}`, repository: GH }))
-    expect(sanitizeBranches(many)).toHaveLength(MAX_BRANCHES)
+    expect(sanitizeBranches(many)).toHaveLength(MAX_BRANCHES + 3)
+    expect(isOverScmLimits([GH], sanitizeBranches(many))).toBe(true)
   })
 })
 

@@ -20,7 +20,7 @@
             <v-btn
               variant="text"
               size="small"
-              :to="reportsLink({ purl: row.purl, version: version.pkg.version, scmid: row.scm?.ID })"
+              :to="reportsLink({ purl: row.purl, version: version.pkg.version, scmid: row.scm?.ID || NO_REPOSITORY })"
               :aria-label="`Reports handling ${version.pkg.version} here`"
             >Reports</v-btn>
           </span>
@@ -62,6 +62,7 @@ import SkipControl from '@/components/inventory/SkipControl.vue'
 import VersionValue from '@/components/inventory/VersionValue.vue'
 import { apiFetch, describeLoadError } from '@/composables/api'
 import { INVENTORY_ROLES, reportsLink, shortenValue } from '@/composables/inventory'
+import { NO_REPOSITORY } from '@/composables/scm'
 
 const props = defineProps({
   // row is a package in an scm, as POST /inventory/scms/search returns it.

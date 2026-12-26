@@ -76,7 +76,9 @@ export function repositoryItems(scms, selected = [], { withNoRepository = false 
 export const MAX_BRANCHES = 50
 
 // sanitizeBranches keeps the branches of a saved or shared filter: each is an scm id and
-// the url of its repository, which lets the filter apply before the scm list loads.
+// the url of its repository, which lets the filter apply before the scm list loads. It
+// keeps them all, past MAX_BRANCHES too: cutting some would leave their repository with
+// no branch picked, which reads as every branch of it. isOverScmLimits refuses them.
 export function sanitizeBranches(value) {
   if (!Array.isArray(value)) {
     return []
@@ -92,7 +94,7 @@ export function sanitizeBranches(value) {
     seen.add(id)
     branches.push({ id, repository })
   }
-  return branches.slice(0, MAX_BRANCHES)
+  return branches
 }
 
 // branchItems returns the items of a branch picker: the branches of the selected

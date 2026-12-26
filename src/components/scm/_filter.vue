@@ -8,6 +8,7 @@
       fluid
   >
     <v-form
+      ref="form"
       v-model="filterForm"
       @submit.prevent="applyFilter"
     >
@@ -18,6 +19,14 @@
         :message="scmLoadError"
         @retry="getSCMSData"
       />
+
+      <!-- An older link named a repository and a branch; the branch is gone from the list,
+           so nothing searches rather than every branch of the repository. -->
+      <p v-if="legacyBranchUnresolved" class="text-body-medium text-error mb-4" role="alert">
+        This link narrows to the branch <span class="text-mono">{{ legacyBranch.branch }}</span> of
+        <span class="text-mono">{{ legacyBranchRepository }}</span>, which no pipeline reports anymore.
+        Pick the branches to show, then apply the filter.
+      </p>
 
       <!-- A link from a branch of the dashboard, or from the inventory, narrows to that one
            branch. It replaces the repository and branch pickers until it is removed: the
@@ -186,7 +195,7 @@ import DateRangeSlider from '../DateRangeSlider.vue';
 import { subscribeRefresh } from '@/composables/live';
 import { PIPELINE_RESULTS, PIPELINE_RESULT_VALUES, OPEN_ACTION_OPTIONS, OPEN_ACTION_VALUES, openActionToQuery } from '@/composables/status';
 import { encodeFilterState, decodeFilterState } from '@/composables/filter';
-import { isOverScmLimits, sanitizeBranches, sanitizeRepositories, scmSelection } from '@/composables/scm';
+import { NO_REPOSITORY, isOverScmLimits, sanitizeBranches, sanitizeRepositories, scmSelection } from '@/composables/scm';
 import { displayRepositoryURL } from '@/composables/url';
 import RepositoryBranchesFilter from './RepositoryBranchesFilter.vue';
 
@@ -229,6 +238,9 @@ export default {
     debounceTimer: null,
     expandedPanels: [],
     scmLoadError: null,
+    legacyBranch: null,  // { repository, branch } of an older link, until the scm list resolves it
+    legacyBranchUnresolved: false,  // The scm list does not know that branch: nothing searches
+    hasApplied: false,  // The first filter applied tells the page it can search
   }),
 
   // The label lists follow the live refresh like the reports and charts they filter.
@@ -248,6 +260,10 @@ export default {
     restrictedSCMLabel() {
       const scm = this.scms.find((item) => item.ID === this.restrictedSCM)
       return scm ? `${displayRepositoryURL(scm.URL)} · ${scm.Branch}` : this.restrictedSCM
+    },
+
+    legacyBranchRepository() {
+      return displayRepositoryURL(this.legacyBranch?.repository || '')
     },
 
     filterSummary() {
@@ -352,9 +368,9 @@ export default {
       }
     },
 
-    // restoreRepositories reads the repositories and branches of a shared filter. Before several could be picked, it held one repository and one branch
-    // name: the repository then stands for every branch of it, as the name alone does
-    // not tell which scm it was.
+    // restoreRepositories reads the repositories and branches of a shared filter. Before
+    // several could be picked, it held one repository and one branch name: the branch is
+    // kept aside until the scm list tells its id, see resolveLegacyBranch.
     restoreRepositories(state) {
       if (Array.isArray(state.repositories)) {
         this.repositories = sanitizeRepositories(state.repositories)
@@ -362,6 +378,27 @@ export default {
       } else if (typeof state.repository === 'string') {
         this.repositories = sanitizeRepositories(state.repository)
         this.branches = []
+        const branch = typeof state.branch === 'string' ? state.branch.trim() : ''
+        if (this.repositories.length === 1 && branch) {
+          this.legacyBranch = { repository: this.repositories[0], branch }
+        }
+      }
+    },
+
+    // resolveLegacyBranch narrows the repository of an older link to its branch, by the
+    // scm id the list gives that pair. Without one, nothing searches until the reader
+    // picks: every branch of the repository would widen the link.
+    resolveLegacyBranch() {
+      if (!this.legacyBranch) {
+        return
+      }
+      const { repository, branch } = this.legacyBranch
+      const scm = this.scms.find((item) => item.URL === repository && item.Branch === branch)
+      if (scm) {
+        this.branches = [{ id: scm.ID, repository }]
+        this.legacyBranch = null
+      } else {
+        this.legacyBranchUnresolved = true
       }
     },
 
@@ -500,11 +537,16 @@ export default {
       }
     },
 
+    // applyFilter searches with the fields, and returns false, searching nothing, when the
+    // picks are over what the API accepts.
     applyFilter() {
       // The picker shows why: the API refuses more.
       if (isOverScmLimits(this.repositories, this.branches)) {
-        return
+        return false
       }
+      // The reader applying a filter takes over from an older link's branch.
+      this.legacyBranchUnresolved = false
+      this.legacyBranch = null
 
       const range = this.timeWindow()
       var newFilter = {
@@ -578,6 +620,12 @@ export default {
       router.replace({ query }).catch(() => {})
 
       this.$emit('update-filter', newFilter)
+      // The page searches once a filter applies: a link it cannot apply searches nothing.
+      if (!this.hasApplied) {
+        this.hasApplied = true
+        this.$emit('loaded', true)
+      }
+      return true
     },
 
 
@@ -673,18 +721,29 @@ export default {
         if (this.hasActiveAdvancedFilters) {
           this.expandedPanels = [0]
         }
-        if (this.showRepositoryBranch) {
-          const scmid = router.currentRoute.value.query.scmid
-          if (typeof scmid === 'string' && scmid.trim() !== '') {
-            this.restrictedSCM = scmid.trim()
-          }
-          // The repository list only feeds the picker: the filter applies without it.
-          this.getSCMSData()
-        }
         this.$emit('loaded', false)
+        if (this.showRepositoryBranch) {
+          const scmid = typeof router.currentRoute.value.query.scmid === 'string' ? router.currentRoute.value.query.scmid.trim() : ''
+          // A link from a version used without a repository: the "No Git repository" pick,
+          // which every search reads, rather than a branch.
+          if (scmid === NO_REPOSITORY) {
+            this.repositories = [NO_REPOSITORY]
+            this.branches = []
+          } else if (scmid) {
+            this.restrictedSCM = scmid
+          }
+          // The repository list only feeds the picker: the filter applies without it, but
+          // for the branch of an older link, which only the list resolves.
+          const scmsLoaded = this.getSCMSData()
+          if (this.legacyBranch) {
+            await scmsLoaded
+            this.resolveLegacyBranch()
+          }
+        }
         await this.refreshLabels()
-        this.applyFilter()
-        this.$emit('loaded', true)
+        if (!this.legacyBranchUnresolved && !this.applyFilter()) {
+          this.$nextTick(() => this.$refs.form?.validate())
+        }
     } catch (error) {
       console.error(error);
     }

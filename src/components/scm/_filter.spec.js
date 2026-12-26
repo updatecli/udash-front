@@ -198,11 +198,31 @@ describe('PipelineSCMS repositories', () => {
     expect(localStorage.length).toBe(0)
   })
 
-  it('reads the repository and branch of an older link as that whole repository', async () => {
+  it('keeps the branch of an older link, resolved by the repository list', async () => {
     api.apiFetch.mockImplementation(reportsApi())
-    const query = shared({ dateRange: [0, 24], repository: GL, branch: 'main' })
+    // github.com/updatecli/udash has two branches, main and v1: only main is kept.
+    const query = shared({ dateRange: [0, 24], repository: GH, branch: 'main' })
+    const { wrapper, router } = await mountFilter({ showRepositoryBranch: true, query })
+    expect(lastFilter(wrapper).scmids).toEqual(['s1'])
+    expect(lastFilter(wrapper).repositories).toBeUndefined()
+    expect(urlFilter(router).branches).toEqual([{ id: 's1', repository: GH }])
+  })
+
+  it('searches nothing for an older link whose branch the list does not know, and says so', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const query = shared({ dateRange: [0, 24], repository: GH, branch: 'gone' })
     const { wrapper } = await mountFilter({ showRepositoryBranch: true, query })
-    expect(lastFilter(wrapper).repositories).toEqual([GL])
+    expect(wrapper.emitted('update-filter')).toBeUndefined()
+    expect(wrapper.emitted('loaded').at(-1)).toEqual([false])
+    expect(wrapper.text()).toContain('narrows to the branch gone of github.com/updatecli/udash')
+  })
+
+  it('reads a link to the pipelines without a repository as the "No Git repository" pick', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const query = { ...shared({ dateRange: [0, 24] }), scmid: 'none' }
+    const { wrapper } = await mountFilter({ showRepositoryBranch: true, query })
+    expect(lastFilter(wrapper).scmid).toBeUndefined()
+    expect(lastFilter(wrapper).scmids).toEqual(['none'])
   })
 
   it('narrows to the branch of a link, in place of the picker, until it is removed', async () => {

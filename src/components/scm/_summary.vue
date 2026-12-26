@@ -28,7 +28,7 @@
           </v-col>
         </v-row>
         <!-- SCM Cards Layout -->
-        <v-row v-if="!isNoData()" class="mb-2">
+        <v-row v-if="!isNoData() || isEmptiedByToggle" class="mb-2">
             <v-col cols="12" class="text-right">
                 <v-btn
                     v-if="!hideRepositoryTitle"
@@ -579,6 +579,12 @@ export default {
                 .map(({ entry }) => entry);
 
             return Object.fromEntries(entries);
+        },
+
+        // isEmptiedByToggle tells the reader's own "Hide empty branches" left nothing to
+        // show, rather than the filter or the page: its button must stay to undo it.
+        isEmptiedByToggle() {
+            return this.hideEmpty && !this.hideEmptyBranches && this.totalCount > 0 && this.isNoData();
         },
 
         isHidingEmpty() {
