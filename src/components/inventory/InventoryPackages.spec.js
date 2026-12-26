@@ -68,6 +68,44 @@ describe('InventoryPackages', () => {
     expect(api.apiFetch.mock.calls[0][1].body.scm_limit).toBe(5)
   })
 
+  it('shows no advisories column while no version carries a vulnerability status', async () => {
+    const wrapper = await mountTable()
+    expect(wrapper.find('.cell--advisories').exists()).toBe(false)
+  })
+
+  it('tells the vulnerability status of the versions in use of each package and repository', async () => {
+    const status = (state, extra = {}) => ({ vulnerability: { state, ...extra } })
+    api.apiFetch.mockImplementation(async (path) => {
+      if (path === '/inventory/purls/search') {
+        const g = structuredClone(group)
+        g.in_use = [v('new', '1.27.3', status('clear')), v('old', '1.25.0', status('affected', { count: 3, severity: 'high' }))]
+        g.available = [v('new', '1.27.3', status('clear'))]
+        g.scm_packages = [
+          { ...row(1, false), in_use: [v('new', '1.27.3', status('clear'))] },
+          { ...row(4, true), in_use: [v('old', '1.25.0', status('affected', { count: 3, severity: 'high' }))] },
+        ]
+        return { purls: [g], total_count: 1 }
+      }
+      return { scm_packages: [], total_count: 0 }
+    })
+    const { default: InventoryPackages } = await import('@/components/inventory/InventoryPackages.vue')
+    const wrapper = mount(InventoryPackages, { props: { filter: {} }, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    await wrapper.get('.package-row .cell--toggle button').trigger('click')
+
+    expect(wrapper.get('thead').text()).toContain('Advisories')
+    // The package reads its worst version in use, and links to the advisories of its versions in use.
+    const pkg = wrapper.get('.package-row .cell--advisories a')
+    expect(pkg.attributes('aria-label')).toBe('3 advisories affect it, the most severe high: show them')
+    expect(pkg.classes()).toContain('vulnerability-status--severe')
+    // A shield each, its state on hover and for screen readers.
+    const repos = wrapper.findAll('.repository-row .cell--advisories .vulnerability-status').map((mark) => mark.attributes('aria-label'))
+    expect(repos).toEqual([
+      'No known advisory: the vulnerability database knows none affecting it',
+      '3 advisories affect it, the most severe high: show them',
+    ])
+  })
+
   it('reads every repository of a package on demand', async () => {
     const wrapper = await mountTable()
 

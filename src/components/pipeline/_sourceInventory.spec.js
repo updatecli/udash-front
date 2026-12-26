@@ -39,6 +39,31 @@ describe('SourceInventory', () => {
     })
   })
 
+  it('tells the vulnerability status of each version, and keeps it once a version is ignored', async () => {
+    api.apiFetch.mockResolvedValue({
+      packages: [
+        { ...pkg('a', '1.2.0'), vulnerability: { state: 'affected', count: 1, severity: 'critical' } },
+        { ...pkg('b', '1.1.0'), vulnerability: { state: 'pending' } },
+      ],
+      total_count: 2,
+    })
+    const wrapper = await mountInventory(['v1.2.0'])
+    const rows = wrapper.findAll('.source-inventory__version')
+    expect(rows[0].get('.vulnerability-status').attributes('aria-label')).toBe('1 advisory affects it, the most severe critical: show it')
+    expect(rows[0].findComponent(RouterLinkStub).props('to')).toEqual({
+      path: '/vulnerabilities',
+      query: { filter: expect.any(String) },
+    })
+    expect(rows[1].get('.vulnerability-status').attributes('aria-label')).toBe('Not checked yet against the vulnerability database')
+    // Leading nowhere, a neutral shield is a button that shows its meaning on tap too.
+    expect(rows[1].get('.vulnerability-status').element.tagName).toBe('BUTTON')
+
+    // The answer of a change carries no status: the one the search gave stays.
+    wrapper.findComponent({ name: 'SkipControl' }).vm.$emit('updated', { ...pkg('a', '1.2.0'), skipped: true })
+    await flushPromises()
+    expect(wrapper.findAll('.source-inventory__version')[0].find('.vulnerability-status--severe').exists()).toBe(true)
+  })
+
   it('lists the version this report found first, whatever its v prefix', async () => {
     api.apiFetch.mockResolvedValue({ packages: [pkg('b', '1.3.0'), pkg('a', '1.2.0')] })
     const wrapper = await mountInventory(['v1.2.0', 'v1.2.0'])

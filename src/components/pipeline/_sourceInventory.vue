@@ -29,6 +29,8 @@
               <template v-if="isFoundByReport(pkg)">found by this report</template>
               <template v-else>found {{ toRelativeTime(pkg.last_pipeline_report_at, now) }}</template>
             </span>
+            <!-- Whatever role the version has elsewhere: the link shows every advisory of it. -->
+            <VulnerabilityStatus :versions="[pkg]" :purl="purl" role="any" />
             <SkipControl :pkg="pkg" class="source-inventory__skip" @updated="replace" />
           </li>
         </ul>
@@ -50,6 +52,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import LoadError from '@/components/LoadError.vue'
 import SkipControl from '@/components/inventory/SkipControl.vue'
+import VulnerabilityStatus from '@/components/vulnerability/VulnerabilityStatus.vue'
 import { apiFetch, describeLoadError } from '@/composables/api'
 import { toRelativeTime } from '@/composables/date'
 import { inventoryLink, sameVersion } from '@/composables/inventory'
@@ -90,7 +93,8 @@ function replace(updated) {
   if (!packages.value) {
     return
   }
-  packages.value = packages.value.map((pkg) => (pkg.id === updated.id ? updated : pkg))
+  // The answer of a change carries no vulnerability status, which only searches give.
+  packages.value = packages.value.map((pkg) => (pkg.id === updated.id ? { ...updated, vulnerability: updated.vulnerability ?? pkg.vulnerability } : pkg))
 }
 
 // generation numbers the loads: the purl or pipeline can change while one is under way,

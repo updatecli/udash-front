@@ -47,6 +47,7 @@
               <th class="cell--main">Package and repository</th>
               <th class="cell--versions">In use → available</th>
               <th class="cell--found">Last found</th>
+              <th v-if="hasVulnerabilityStatus" class="cell--advisories">Advisories</th>
               <th class="cell--actions"><span class="sr-only">Links</span></th>
             </tr>
           </thead>
@@ -103,6 +104,9 @@
               <td class="cell--found">
                 <span :title="formatAbsoluteDate(group.last_pipeline_report_at)">{{ toRelativeTime(group.last_pipeline_report_at, now) }}</span>
               </td>
+              <td v-if="hasVulnerabilityStatus" class="cell--advisories">
+                <VulnerabilityStatus v-bind="statusVersions(group)" :purl="group.purl" />
+              </td>
               <td class="cell--actions">
                 <v-btn
                   variant="text"
@@ -151,6 +155,9 @@
                   <td class="cell--found">
                     <span :title="formatAbsoluteDate(item.last_pipeline_report_at)">{{ toRelativeTime(item.last_pipeline_report_at, now) }}</span>
                   </td>
+                  <td v-if="hasVulnerabilityStatus" class="cell--advisories">
+                    <VulnerabilityStatus v-bind="statusVersions(item)" :purl="item.purl" />
+                  </td>
                   <td class="cell--actions">
                     <v-btn
                       v-if="item.scm"
@@ -162,14 +169,14 @@
                   </td>
                 </tr>
                 <tr v-if="isOpen(item)" class="detail-row">
-                  <td colspan="5">
+                  <td :colspan="columnCount">
                     <InventorySCMDetail :row="item" :filter="filter" @updated="replace" />
                   </td>
                 </tr>
               </template>
 
               <tr v-if="group.scm_packages.length < group.scm_count || group.moreError" class="more-row">
-                <td colspan="5">
+                <td :colspan="columnCount">
                   <v-btn
                     variant="text"
                     size="small"
@@ -215,6 +222,7 @@ import { useDisplay } from 'vuetify'
 import LoadError from '@/components/LoadError.vue'
 import InventorySCMDetail from '@/components/inventory/InventorySCMDetail.vue'
 import InventoryVersions from '@/components/inventory/InventoryVersions.vue'
+import VulnerabilityStatus from '@/components/vulnerability/VulnerabilityStatus.vue'
 import { apiFetch, describeLoadError } from '@/composables/api'
 import { formatAbsoluteDate, toRelativeTime } from '@/composables/date'
 import { inventoryRequestBody, parsePurl, reportsLink } from '@/composables/inventory'
@@ -292,6 +300,26 @@ function repositoryLabel(item) {
 }
 
 // summaryRow reads a package summary the way InventoryVersions reads a repository row.
+// hasVulnerabilityStatus shows the advisories column once a version carries a status:
+// none does when no vulnerability database is enabled.
+const hasVulnerabilityStatus = computed(() => groups.value.some((group) =>
+  [...(group.in_use || []), ...(group.available || [])].some((version) => version.vulnerability)))
+
+const columnCount = computed(() => (hasVulnerabilityStatus.value ? 6 : 5))
+
+// statusVersions picks the versions a row's status is about: the ones in use, what a
+// repository runs, unless the filter asks for the available ones or none is in use. A row
+// falling back on its available versions says so: nothing runs them yet.
+function statusVersions(row) {
+  if (props.filter?.role === 'available') {
+    return { versions: row.available || [], role: 'available' }
+  }
+  if (row.in_use?.length) {
+    return { versions: row.in_use, role: 'in_use' }
+  }
+  return { versions: row.available || [], role: 'available', note: 'Its available version' }
+}
+
 function summaryRow(group) {
   return { in_use: group.in_use, available: group.available, outdated: group.outdated_count > 0 }
 }
@@ -517,6 +545,13 @@ useLiveRefresh(() => {
   white-space: nowrap;
 }
 
+/* One shield per row, centred under its heading. */
+.cell--advisories {
+  width: 1%;
+  white-space: nowrap;
+  text-align: center !important;
+}
+
 .cell--actions {
   width: 1%;
   text-align: right !important;
@@ -732,7 +767,7 @@ useLiveRefresh(() => {
     grid-template-areas:
       "toggle main actions"
       ". versions versions"
-      ". found found";
+      ". found advisories";
     align-items: center;
   }
 
@@ -761,6 +796,7 @@ useLiveRefresh(() => {
   .cell--versions { grid-area: versions; }
   .cell--found { grid-area: found; font-size: 0.75rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
   .cell--actions { grid-area: actions; width: auto; }
+  .cell--advisories { grid-area: advisories; justify-self: end; width: auto; }
 
   .repository-row .cell--main {
     padding-left: 24px !important;
