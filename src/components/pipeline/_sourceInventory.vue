@@ -39,7 +39,8 @@
           <router-link :to="inventoryLink({ purl })">inventory</router-link>.
         </p>
         <p v-if="!hasReportVersion" class="text-body-small text-medium-emphasis mb-0">
-          <template v-if="foundVersion">The version this report found, <span class="text-mono">{{ foundVersion }}</span>, is not in the inventory.</template>
+          <template v-if="foundVersion && lookupFailed">The version this report found, <span class="text-mono">{{ foundVersion }}</span>, could not be looked up in the inventory. <v-btn variant="text" size="small" class="source-inventory__retry" @click="load">Try again</v-btn></template>
+          <template v-else-if="foundVersion">The version this report found, <span class="text-mono">{{ foundVersion }}</span>, is not in the inventory.</template>
           <template v-else>This source did not report a version.</template>
           <template v-if="packages.length > 0"> The versions above are the ones this pipeline found most recently.</template>
         </p>
@@ -71,6 +72,9 @@ const props = defineProps({
 const now = useNow()
 const packages = ref(null)
 const loadError = ref(null)
+// lookupFailed tells the version this report found could not be looked up: unknown, not
+// absent.
+const lookupFailed = ref(false)
 // total is how many versions this pipeline found, of which the card shows the newest.
 const total = ref(0)
 
@@ -104,6 +108,7 @@ let generation = 0
 async function load() {
   const current = ++generation
   loadError.value = null
+  lookupFailed.value = false
   packages.value = null
 
   const body = { purl: props.purl, role: 'available', limit: 10 }
@@ -133,12 +138,20 @@ async function load() {
         })
         if (current !== generation) return
         found = [...(own?.packages || []), ...found.filter((pkg) => !(own?.packages || []).some((o) => o.id === pkg.id))]
-      } catch {
-        // Not a version the inventory could hold.
+      } catch (error) {
+        // A refusal means not a version the inventory could hold: the next candidate,
+        // such as the transformed value, may be. Anything else leaves it unknown.
+        if (current !== generation) return
+        if (error?.status !== 400) {
+          lookupFailed.value = true
+        }
       }
     }
 
     if (current !== generation) return
+    if (found.some(isFoundByReport)) {
+      lookupFailed.value = false
+    }
     packages.value = found
   } catch (error) {
     if (current !== generation) return
@@ -171,6 +184,10 @@ watch(() => [props.purl, props.pipelineId], load)
 
 .source-inventory__version + .source-inventory__version {
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.source-inventory__retry {
+  vertical-align: baseline;
 }
 
 .source-inventory__skip {
