@@ -217,6 +217,26 @@ describe('PipelineSCMS repositories', () => {
     expect(wrapper.text()).toContain('narrows to the branch gone of github.com/updatecli/udash')
   })
 
+  it('lets an scmid in the link pick the selection over an older link\'s branch', async () => {
+    api.apiFetch.mockImplementation(reportsApi())
+    const query = { ...shared({ dateRange: [0, 24], repository: GH, branch: 'gone' }), scmid: 'none' }
+    const { wrapper } = await mountFilter({ showRepositoryBranch: true, query })
+    expect(wrapper.text()).not.toContain('narrows to the branch gone')
+    expect(lastFilter(wrapper).scmids).toEqual(['none'])
+  })
+
+  it('resolves an older link\'s branch once the repository list loads on a retry', async () => {
+    api.apiFetch.mockImplementation(reportsApi({ scmFails: true }))
+    const query = shared({ dateRange: [0, 24], repository: GH, branch: 'main' })
+    const { wrapper } = await mountFilter({ showRepositoryBranch: true, query })
+    expect(wrapper.emitted('update-filter')).toBeUndefined()
+
+    api.apiFetch.mockImplementation(reportsApi())
+    await wrapper.vm.getSCMSData()
+    expect(lastFilter(wrapper).scmids).toEqual(['s1'])
+    expect(wrapper.text()).not.toContain('narrows to the branch')
+  })
+
   it('reads a link to the pipelines without a repository as the "No Git repository" pick', async () => {
     api.apiFetch.mockImplementation(reportsApi())
     const query = { ...shared({ dateRange: [0, 24] }), scmid: 'none' }

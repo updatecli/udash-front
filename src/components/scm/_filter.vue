@@ -360,6 +360,14 @@ export default {
       try {
         const data = await apiFetch('/pipeline/scms');
         this.scms = data.scms || []
+        // A retry after the list failed resolves the branch of an older link at last.
+        if (this.legacyBranch && this.legacyBranchUnresolved) {
+          this.legacyBranchUnresolved = false
+          this.resolveLegacyBranch()
+          if (!this.legacyBranchUnresolved) {
+            this.applyFilter()
+          }
+        }
       } catch (error) {
         console.error('Error fetching SCM data:', error)
         this.scmLoadError = describeLoadError(error, 'the Git repositories')
@@ -724,6 +732,10 @@ export default {
         this.$emit('loaded', false)
         if (this.showRepositoryBranch) {
           const scmid = typeof router.currentRoute.value.query.scmid === 'string' ? router.currentRoute.value.query.scmid.trim() : ''
+          // An scmid picks the selection: an older link's branch has nothing left to narrow.
+          if (scmid) {
+            this.legacyBranch = null
+          }
           // A link from a version used without a repository: the "No Git repository" pick,
           // which every search reads, rather than a branch.
           if (scmid === NO_REPOSITORY) {
