@@ -9,13 +9,14 @@
         />
 
         <!-- The summary groups pipelines by repository, so the ones targeting none have
-             no card here: the reports below still list them. -->
+             no card here: their reports list them, under the same filter. -->
         <p
             v-if="includesNoRepository"
             class="text-body-medium text-medium-emphasis mb-4"
             role="status"
         >
-            Pipelines without a Git repository have no summary here. The reports below list them.
+            Pipelines without a Git repository have no summary here.
+            <router-link :to="reportsUnderFilter">See their reports</router-link>.
         </p>
 
         <v-row v-if="isNoData() && !isOnlyNoRepository" class="text-center pa-12">
@@ -594,6 +595,13 @@ export default {
         // Every repository loaded so far is hidden as empty, while more can be loaded.
         isLoadedPageAllEmpty() {
             return this.isHidingEmpty && this.hasLoadedData && Object.keys(this.displayedData).length === 0;
+        },
+
+        // reportsUnderFilter opens the reports page with the filter of this one: both
+        // keep it in the same URL parameter.
+        reportsUnderFilter() {
+            const filter = router.currentRoute.value.query.filter;
+            return { path: '/pipeline/reports', query: filter ? { filter } : {} };
         },
 
         // includesNoRepository tells the filter keeps the pipelines targeting no Git

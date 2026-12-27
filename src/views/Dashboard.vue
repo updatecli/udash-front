@@ -16,9 +16,11 @@
       <v-col
         cols="12"
       >
+        <!-- The repository and branch picker narrows the cards and the pull requests,
+             as on the reports page, whose filter it shares in the URL. -->
         <PipelineSCMFilter
           :filter="filter"
-          :show-repository-branch="false"
+          :show-repository-branch="true"
           @update-filter="updateFilter"
           @loaded="setFilterLoaded"
         />
