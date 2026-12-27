@@ -126,6 +126,8 @@ describe('SCMDashboard on the reports page', () => {
 
     expect(api.apiFetch).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('Pipelines without a Git repository have no summary here')
+    // Their reports are on the reports page, under the same filter.
+    expect(wrapper.text()).toContain('See their reports')
     expect(wrapper.text()).not.toContain('No pipeline reports match this filter')
     expect(wrapper.emitted('loaded').at(-1)).toEqual([true])
   })
