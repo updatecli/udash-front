@@ -20,11 +20,10 @@ export const isAuthEnabled = String(runtimeConfig.AUTH_ENABLED) === 'true'
 // AUTH_ENABLED is true, since an instance with no login is readable by everyone whatever
 // it says here.
 //
-// It defaults to "private" while the API defaults to "public", and that difference is
-// intended. This value decides whether an existing deployment starts serving its data to
-// anonymous visitors, which must never happen just because someone upgraded without
-// editing a config file. An unknown value falls back to "private" too, so a typo cannot
-// open an instance either.
+// It defaults to "private", like the API. This value decides whether a deployment serves
+// its data to anonymous visitors, which must never happen just because someone left the
+// setting out. An unknown value falls back to "private" too, so a typo cannot open an
+// instance either.
 const VISIBILITY_PUBLIC = 'public'
 const VISIBILITY_PRIVATE = 'private'
 
