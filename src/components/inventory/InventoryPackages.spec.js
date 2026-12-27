@@ -118,6 +118,46 @@ describe('InventoryPackages', () => {
     expect(wrapper.find('.more-row').exists()).toBe(false)
   })
 
+  it('keeps every repository on screen when a refresh cannot read them again', async () => {
+    const wrapper = await mountTable()
+    await wrapper.get('.more-row button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.repository-row')).toHaveLength(7)
+
+    const answer = api.apiFetch.getMockImplementation()
+    api.apiFetch.mockImplementation(async (path, options) => {
+      if (path === '/inventory/scms/search') throw Object.assign(new Error('offline'), { status: 503 })
+      return answer(path, options)
+    })
+    const { refreshNow } = await import('@/composables/live')
+    refreshNow()
+    await flushPromises()
+
+    expect(wrapper.findAll('.repository-row')).toHaveLength(7)
+  })
+
+  it('keeps an ignore made while the page was loading', async () => {
+    const wrapper = await mountTable()
+    let answer
+    const answer0 = api.apiFetch.getMockImplementation()
+    api.apiFetch.mockImplementation((path, options) => {
+      if (path === '/inventory/purls/search') return new Promise((resolve) => { answer = () => resolve(answer0(path, options)) })
+      return answer0(path, options)
+    })
+    const { refreshNow } = await import('@/composables/live')
+    refreshNow()
+    await flushPromises()
+
+    wrapper.vm.$.setupState.replace({ ...v('old', '1.25.0'), skipped: true, skipped_reason: 'later' })
+    answer()
+    await flushPromises()
+
+    const old = wrapper.vm.$.setupState.groups[0].in_use.find((version) => version.id === 'old')
+    expect(old.skipped).toBe(true)
+    const rows = wrapper.vm.$.setupState.groups[0].scm_packages.filter((r) => r.in_use[0].id === 'old')
+    expect(rows.every((r) => r.in_use[0].skipped)).toBe(true)
+  })
+
   it('starts with every package collapsed to its summary', async () => {
     const wrapper = await mountTable({ open: false })
 

@@ -369,6 +369,7 @@ let requestId = 0
 // on screen if it fails, and does not report the page as loading.
 async function load({ silent = false } = {}) {
   const id = ++requestId
+  const edits = skipSequence
   isFetching.value = true
   if (!silent) {
     emit('loaded', false)
@@ -381,17 +382,18 @@ async function load({ silent = false } = {}) {
     })
     if (id !== requestId) return
 
-    const loaded = (data?.purls || []).map((group) => ({ ...group, loadingMore: false, moreError: null }))
+    const loaded = (data?.purls || []).map((group) => ({ ...withSkipEdits(group, edits), loadingMore: false, moreError: null }))
     // A filter on one package asks for its repositories: show them.
     if (!silent && props.filter?.purl && loaded.length === 1) {
       expanded.value = new Set([...expanded.value, loaded[0].purl])
     }
-    // A refresh reads again the repositories "Show all" read.
+    // A refresh reads again the repositories "Show all" read. One failing fails the load:
+    // a silent one keeps the rows on screen rather than folding them back to the first.
     await Promise.all(loaded
       .filter((group) => morePages.has(group.purl))
       .map(async (group) => {
-        group.scm_packages = await readMore(group, morePages.get(group.purl))
-      }).map((reading) => reading.catch(() => {})))
+        group.scm_packages = withSkipEdits({ scm_packages: await readMore(group, morePages.get(group.purl)) }, edits).scm_packages
+      }))
     if (id !== requestId) return
 
     groups.value = loaded
@@ -442,11 +444,7 @@ async function loadMore(group) {
     const target = current()
     if (target) {
       // An ignore that succeeded while the rows were on their way is newer than them.
-      target.scm_packages = rows.map((row) => ({
-        ...row,
-        in_use: applySkipEdits(row.in_use, edits),
-        available: applySkipEdits(row.available, edits),
-      }))
+      target.scm_packages = withSkipEdits({ scm_packages: rows }, edits).scm_packages
       morePages.set(group.purl, pages)
     }
   } catch (error) {
@@ -486,20 +484,29 @@ function applySkipEdits(list, since) {
   })
 }
 
+// withSkipEdits applies to a package group, its summary and its repository rows, the
+// ignore changes made since the sequence number since: a load answering after one was
+// read before it.
+function withSkipEdits(group, since) {
+  return {
+    ...group,
+    ...(group.in_use ? { in_use: applySkipEdits(group.in_use, since) } : {}),
+    ...(group.available ? { available: applySkipEdits(group.available, since) } : {}),
+    scm_packages: (group.scm_packages || []).map((row) => ({
+      ...row,
+      in_use: applySkipEdits(row.in_use, since),
+      available: applySkipEdits(row.available, since),
+    })),
+  }
+}
+
 // replace applies what the ignore control changed to every place showing the version:
 // ignoring a version applies wherever it is used. Only the ignore fields change, so the
 // counts each place carries stay.
 function replace(updated) {
   const sequence = ++skipSequence
   skipEdits.set(updated.id, { updated, sequence })
-  const merge = (list) => applySkipEdits(list, sequence - 1)
-
-  groups.value = groups.value.map((group) => ({
-    ...group,
-    in_use: merge(group.in_use),
-    available: merge(group.available),
-    scm_packages: group.scm_packages.map((row) => ({ ...row, in_use: merge(row.in_use), available: merge(row.available) })),
-  }))
+  groups.value = groups.value.map((group) => withSkipEdits(group, sequence - 1))
 }
 
 function changePageSize() {
