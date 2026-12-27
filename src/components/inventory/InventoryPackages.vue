@@ -428,10 +428,12 @@ async function readMore(group, pages) {
 }
 
 // loadMore applies what it read to the group on screen when it answers: ignoring a
-// version meanwhile replaces the group objects, and a new load or filter drops it.
+// version meanwhile replaces the group objects, and a new load or filter drops it. The
+// live refresh waits for it, see useLiveRefresh below.
 async function loadMore(group) {
   const pages = (morePages.get(group.purl) || 0) + 1
   const load = requestId
+  const edits = skipSequence
   const current = () => (load === requestId ? groups.value.find((g) => g.purl === group.purl) : null)
   group.loadingMore = true
   group.moreError = null
@@ -439,7 +441,12 @@ async function loadMore(group) {
     const rows = await readMore(group, pages)
     const target = current()
     if (target) {
-      target.scm_packages = rows
+      // An ignore that succeeded while the rows were on their way is newer than them.
+      target.scm_packages = rows.map((row) => ({
+        ...row,
+        in_use: applySkipEdits(row.in_use, edits),
+        available: applySkipEdits(row.available, edits),
+      }))
       morePages.set(group.purl, pages)
     }
   } catch (error) {
@@ -448,6 +455,9 @@ async function loadMore(group) {
       target.moreError = describeLoadError(error, 'the repositories')
     }
   } finally {
+    // The request owns its spinner: cleared on the group it started on, and on the one
+    // on screen.
+    group.loadingMore = false
     const target = current()
     if (target) {
       target.loadingMore = false
@@ -457,20 +467,32 @@ async function loadMore(group) {
 
 const SKIP_FIELDS = ['skipped', 'skipped_reason', 'skipped_by', 'skipped_at']
 
-// replace applies what the ignore control changed to every place showing the version:
-// ignoring a version applies wherever it is used. Only the ignore fields change, so the
-// counts each place carries stay.
-function replace(updated) {
-  const merge = (list) => (list || []).map((pkg) => {
-    if (pkg.id !== updated.id) {
+// skipEdits remembers each ignore change with its sequence number, so rows read before it
+// landed take it over: see loadMore.
+const skipEdits = new Map()
+let skipSequence = 0
+
+function applySkipEdits(list, since) {
+  return (list || []).map((pkg) => {
+    const edit = skipEdits.get(pkg.id)
+    if (!edit || edit.sequence <= since) {
       return pkg
     }
     const next = { ...pkg }
     for (const field of SKIP_FIELDS) {
-      next[field] = updated[field]
+      next[field] = edit.updated[field]
     }
     return next
   })
+}
+
+// replace applies what the ignore control changed to every place showing the version:
+// ignoring a version applies wherever it is used. Only the ignore fields change, so the
+// counts each place carries stay.
+function replace(updated) {
+  const sequence = ++skipSequence
+  skipEdits.set(updated.id, { updated, sequence })
+  const merge = (list) => applySkipEdits(list, sequence - 1)
 
   groups.value = groups.value.map((group) => ({
     ...group,
@@ -493,8 +515,9 @@ watch(() => props.filter, () => {
   load()
 }, { deep: true, immediate: true })
 
+// A refresh waits while "Show all" reads: it would drop what that request reads.
 useLiveRefresh(() => {
-  if (!isFetching.value) {
+  if (!isFetching.value && !groups.value.some((group) => group.loadingMore)) {
     load({ silent: true })
   }
 })
