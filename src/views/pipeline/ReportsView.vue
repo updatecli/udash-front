@@ -18,7 +18,6 @@
       >
 
         <PipelineSCMFilter
-          ref="scmFilter"
           :show-repository-branch="true"
           @update-filter="updateFilter"
           @loaded="setFilterLoaded"
@@ -41,7 +40,7 @@
             {{ versionError }}. Remove the package filter, or correct the version in the link.
           </span>
           <span v-else-if="packageFilter.version" class="text-body-small text-medium-emphasis">
-            Reports show the latest run of each pipeline.
+            A version shows the latest run of each pipeline: the inventory only knows what each one handles now.
           </span>
         </div>
       </v-col>
@@ -50,64 +49,22 @@
       <v-col
         cols="12"
       >
-        <!-- Add explanatory header -->
-        <div class="mb-3">
-          <h2 class="text-title-large d-flex align-center">
-            Latest results
-          </h2>
-          <p class="text-body-small text-medium-emphasis mb-0">
-            Result of the most recent run of each pipeline<template v-if="packageFilter.purl"> handling <span class="text-mono">{{ packageLabel }}</span></template><template v-if="filter.scmid"> on this branch</template>. Select a result to filter the reports below.
-          </p>
-        </div>
-
-        <PipelineSCMSummary
-          v-if="isSearchable"
-          :hideButton=true
-          :filter="reportsFilter"
-          :fullWidth=true
-          :disableLinks=true
-          :hideRepositoryTitle="!!filter.scmid"
-          :show-activity="false"
-          start-collapsed
-          hide-empty-branches
-          @update-filter="updateFilter"
-          @toggle-result="toggleResult"
-          @loaded="setSummaryLoaded"
-          class="align-center justify-center"
-        />
-      </v-col>
-    </v-row>
-    <!-- The pull requests still open on what the filter selects, once each, whichever page
-         of reports below they come from. -->
-    <v-row v-if="isSearchable && filter.openAction !== false">
-      <v-col
-        cols="12"
-      >
-        <PullRequestList
-          :filter="reportsFilter"
-          paginated
-          :limit="5"
-          heading-class="text-title-large"
-          count-qualifier="in this period"
-          empty="No pull request matches this filter."
-        />
-      </v-col>
-    </v-row>
-    <p
-      v-else-if="isSearchable"
-      class="reports-note text-body-small text-medium-emphasis"
-    >
-      Pull requests are hidden while the filter keeps only pipelines without one.
-    </p>
-    <v-row>
-      <v-col
-        cols="12"
-      >
-        <!-- Add explanatory header for pipeline reports -->
-        <div class="mb-3">
-          <h2 class="text-title-large d-flex align-center">
-            All reports
-          </h2>
+        <!-- Every run of the pipelines the filter keeps, newest first. The state of each
+             repository and its open pull requests live on the dashboard; this page is the
+             history behind them. -->
+        <div class="reports-heading mb-3">
+          <h2 class="text-title-large">{{ isLatestOnly ? 'Latest runs' : 'All runs' }}</h2>
+          <v-switch
+            :model-value="isLatestOnly"
+            :disabled="!!packageFilter.version"
+            label="Latest run of each pipeline only"
+            color="primary"
+            density="compact"
+            hide-details
+            inset
+            class="reports-heading__switch"
+            @update:model-value="setLatestOnly"
+          ></v-switch>
         </div>
 
         <PipelineReports
@@ -126,9 +83,7 @@
 
 import PipelineReports from '../../components/pipeline/reports.vue';
 import PageTitle from '../../components/PageTitle.vue';
-import PullRequestList from '../../components/PullRequestList.vue';
 
-import PipelineSCMSummary from '../../components/scm/_summary.vue';
 import PipelineSCMFilter from '../../components/scm/_filter.vue';
 import { parsePurl, validateVersion } from '@/composables/inventory';
 
@@ -140,18 +95,16 @@ export default {
   components: {
     PageTitle,
     PipelineReports,
-    PullRequestList,
     PipelineSCMFilter,
-    PipelineSCMSummary
   },
   data: () => ({
     isFilterLoaded: false,
-    isSummaryLoaded: false,
     isReportsLoaded: false,
     isLoading: true,
     filter: {},
     packagePurl: '',
     packageVersion: '',
+    latestParam: false,
   }),
 
   computed: {
@@ -175,20 +128,24 @@ export default {
     isSearchable() {
       return this.isFilterLoaded && !this.versionError
     },
-    // reportsFilter is the filter every section reads: the scm filter's, plus the package.
+    // isLatestOnly keeps the latest run of each pipeline. A version filter needs it: the
+    // inventory only knows what each pipeline handles now.
+    isLatestOnly() {
+      return this.latestParam || !!this.packageFilter.version
+    },
+    // reportsFilter is the filter the list reads: the scm filter's, plus the package, plus
+    // latest only when on, since false would override what a version needs.
     reportsFilter() {
-      if (!this.packageFilter.purl) {
-        return this.filter
+      const filter = this.packageFilter.purl ? { ...this.filter, ...this.packageFilter } : { ...this.filter }
+      if (this.latestParam) {
+        filter.latest = true
       }
-      return { ...this.filter, ...this.packageFilter }
+      return filter
     },
   },
 
   watch: {
     isFilterLoaded: function() {
-      this.isLoading = !this.isAllComponentsLoaded()
-    },
-    isSummaryLoaded: function() {
       this.isLoading = !this.isAllComponentsLoaded()
     },
     isReportsLoaded: function() {
@@ -208,6 +165,13 @@ export default {
       },
       immediate: true,
     },
+    // The switch is kept in the URL, as the filter is, so a link shows the same list.
+    '$route.query.latest': {
+      handler(value) {
+        this.latestParam = value === 'true'
+      },
+      immediate: true,
+    },
     '$route.query.version': {
       handler(value) {
         this.packageVersion = typeof value === 'string' ? value : ''
@@ -215,8 +179,7 @@ export default {
       immediate: true,
     },
     filter: function() {
-      // If the filter is changed, we need to wait for the summary and reports to be updated
-      this.setSummaryLoaded(false)
+      // A new filter reloads the list.
       this.setReportsLoaded(false)
     }
   },
@@ -230,11 +193,16 @@ export default {
     },
     setFilterLoaded: function(state) {
       this.isFilterLoaded = state;
-      this.isSummaryLoaded = false;
       this.isReportsLoaded = false;
     },
-    setSummaryLoaded: function(state) {
-      this.isSummaryLoaded = state;
+    setLatestOnly: function(value) {
+      const query = { ...this.$route.query }
+      if (value) {
+        query.latest = 'true'
+      } else {
+        delete query.latest
+      }
+      this.$router.replace({ query }).catch(() => {})
     },
     setReportsLoaded: function(state) {
       this.isReportsLoaded = state;
@@ -248,28 +216,12 @@ export default {
     updateFilter: function(filter) {
       this.filter = filter;
     },
-    // The summary doughnuts narrow the filter instead of filtering themselves. They keep
-    // showing the whole breakdown of the branch while the reports below shrink to the
-    // clicked result. The filter owns that state, so we pass the value to it instead of
-    // keeping a second copy here.
-    //
-    // openAction is set only by the segments standing for one half of a result split on
-    // whether a pull request is still open. Both dimensions are then handed over
-    // together, so the reports below never show a half applied filter.
-    toggleResult: function(result, openAction) {
-      if (openAction === undefined) {
-        this.$refs.scmFilter?.toggleResult(result);
-        return;
-      }
-
-      this.$refs.scmFilter?.toggleResultWithOpenAction(result, openAction ? 'open' : 'none');
-    },
     isAllComponentsLoaded: function() {
       // A version the API refuses searches nothing: there is nothing to wait for.
       if (this.isFilterLoaded && this.versionError) {
         return true
       }
-      if (this.isFilterLoaded && this.isSummaryLoaded && this.isReportsLoaded) {
+      if (this.isFilterLoaded && this.isReportsLoaded) {
         return true
       }
       return false
@@ -286,7 +238,15 @@ export default {
   gap: 4px 12px;
 }
 
-.reports-note {
-  margin: 0 0 8px;
+.reports-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.reports-heading__switch {
+  flex: none;
 }
 </style>

@@ -9,7 +9,7 @@
       @retry="getReportsData(currentPage)"
     />
 
-    <v-container class="pa-0" v-else-if="pipelines.length === 0 && hasLoaded">
+    <v-container class="pa-0" fluid v-else-if="pipelines.length === 0 && hasLoaded">
       <v-row class="text-center pa-12">
         <v-col>
           <div class="empty-state">
@@ -22,7 +22,7 @@
       </v-row>
     </v-container>
 
-    <v-container class="pa-0" v-if="pipelines.length > 0 && !loadError">
+    <v-container class="pa-0" fluid v-if="pipelines.length > 0 && !loadError">
       <v-row>
         <v-col
             cols="12"
