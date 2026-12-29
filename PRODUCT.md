@@ -38,9 +38,9 @@ Success is a triager who can tell within seconds which repositories and branches
   - `MAX_HISTORY_DAYS` (1–366, default 30)
 - Visibility modes decide what a signed-out visitor sees:
   - **Open** (auth disabled): everything is readable.
-  - **Public**: data is readable. Signing in adds the profile and API tokens pages.
+  - **Public**: data is readable. Signing in adds the profile and settings pages.
   - **Private**: data requires a session. A signed-out home page shows only the hero and a sign-in prompt.
-- Runners authenticate with personal API tokens (`udash_pat_…`) created on the Tokens page, via `updatecli udash login` or environment variables in CI.
+- Runners authenticate with personal API tokens (`udash_pat_…`) created on the API tokens tab of the settings page, via `updatecli udash login` or environment variables in CI.
 - The first-run path is: install Updatecli, authenticate, then run with `--experimental` to publish reports. The home page switches from onboarding to activity once reports exist.
 - Many instances hold large report histories, so default queries stay narrow (the last day). Wider windows are only requested when someone asks for them.
   - **Inventory exceptions:** the package inventory defaults to the last 7 days, because a weekly pipeline would otherwise drop its packages out of view for six days out of seven. A link that asks where one package is used (`/inventory?purl=…`) covers the whole history window, since it asks about one package rather than browsing.
@@ -55,7 +55,8 @@ Success is a triager who can tell within seconds which repositories and branches
   - Inventory: one group per package, headed by a summary of its repositories (how many, how many behind, how many run each version), with its first five repository branches under it, each with the version in use there next to the version available (`1.25.0 → 1.27.3`), and which versions are ignored. It narrows by ecosystem, the purl type, such as `docker` or `golang`, and by package: part of a name (`nginx`, in every ecosystem) or a full package URL for one package and its versions. Values that are not versions, such as a file a target rewrites whole, are shortened and marked "unrecognised value"
   - Vulnerabilities: the advisories, such as CVEs, that vulnerability databases like osv.dev report against the package versions of the inventory, the most severe first. It searches by advisory id (matched in full against the id and its aliases), by package (part of a name or a package URL, with a version), by severity, ecosystem and Git repository, "No Git repository" included. An opened advisory lists the inventory package versions it affects, each linking to the inventory and to the reports of the pipelines handling it. Severity is graded by weight, never by the red or amber reserved for results.
   - About
-  - Profile and API tokens: auth only
+  - Profile: auth only
+  - Settings: auth only, with a tab for the API tokens and one for the notification rules, which only administrators can manage
 - **Result semantics (binding):**
   - ✔ = ran fine, nothing to change
   - ⚠ = Updatecli **applied a change**. It is not a warning, and must never be labelled "Warning" at pipeline level.

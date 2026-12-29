@@ -56,17 +56,31 @@ const allRoutes = [
     meta: { requiresAuth: true }
   },
   {
-    path: "/profile/tokens",
-    name: "tokens",
-    component: () => import('../views/TokensView.vue'),
-    meta: { requiresAuth: true }
+    path: "/profile/settings",
+    name: "settings",
+    component: () => import('../views/SettingsView.vue'),
+    redirect: { name: 'tokens' },
+    meta: { requiresAuth: true },
+    // The tabs of the settings page.
+    children: [
+      {
+        path: "/profile/tokens",
+        name: "tokens",
+        component: () => import('../views/TokensView.vue')
+      },
+      {
+        path: "/profile/notifications",
+        name: "notifications",
+        component: () => import('../views/NotificationsView.vue')
+      }
+    ]
   }
 ]
 
 // A route which always needs a session cannot exist on an instance with no login: a
 // profile is a property of one, and API tokens exist to stand in for one. `requiresAuth`
 // is therefore also what marks a route as unregistrable, rather than a second flag
-// naming the same two routes.
+// naming the same routes.
 const routes = allRoutes.filter((route) => isAuthEnabled || !route.meta?.requiresAuth)
 
 const router = createRouter({

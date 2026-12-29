@@ -74,8 +74,9 @@ both authenticated and open deployments:
   - `private`: reports, the SCM dashboard and the home page activity chart all require
     a session.
   - `public`: anyone can browse reports, the dashboard and the activity chart without an
-    account. Signing in adds the profile and the API tokens page. A runner still needs
-    to sign in to publish reports.
+    account. Signing in adds the profile and the settings page, with the API tokens
+    and, for administrators, the notification rules. A runner still needs to sign in to
+    publish reports.
 - `OAUTH_DOMAIN`: the provider's issuer URL (e.g. `https://your-instance.zitadel.cloud`).
 - `OAUTH_CLIENTID`: the SPA application's client ID.
 - `OAUTH_SCOPE`: requested scopes. Include `openid profile email offline_access`
