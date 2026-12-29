@@ -28,7 +28,7 @@
     "vue-chartjs": "^5.3.7",
     "vue-mermaid-string": "^8.0.2",
     "vue-router": "^5.7.7",
-    "vuetify": "^4.3.7"
+    "vuetify": "^4.4.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
