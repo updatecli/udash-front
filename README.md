@@ -81,7 +81,8 @@ both authenticated and open deployments:
 - `OAUTH_SCOPE`: requested scopes. Include `openid profile email offline_access`
   (`offline_access` enables silent token refresh). For Zitadel, add the project
   audience scope `urn:zitadel:iam:org:project:id:<PROJECT_ID>:aud` so the API accepts
-  the access token. Defaults to `openid profile email offline_access` when omitted.
+  the access token. For [Pocket ID](https://pocket-id.org), add `groups`, which the API
+  reads the permissions from. Defaults to `openid profile email offline_access` when omitted.
 
 `AUTH_VISIBILITY` must match the API's `server.auth.visibility`, which takes the same
 two values. The defaults are different: the API defaults to `public` and this frontend
