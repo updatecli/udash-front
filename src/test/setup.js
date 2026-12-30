@@ -9,6 +9,11 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
+// Vuetify places its menus and dialogs from it.
+globalThis.visualViewport ??= Object.assign(new EventTarget(), {
+  width: 1024, height: 768, offsetLeft: 0, offsetTop: 0, scale: 1,
+})
+
 // Components are mounted with the app's own icon set so an icon missing from ICONS
 // fails here rather than rendering blank in the browser.
 config.global.plugins = [createVuetify({ icons })]

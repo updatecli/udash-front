@@ -1,27 +1,23 @@
 <template>
-  <v-container class="page-shell">
+  <div>
     <section class="pb-8">
-      <PageTitle
-        title="API tokens"
-        icon="mdi-key"
-        tooltip="API tokens let Updatecli publish reports without logging in. Unlike a session they do not expire, so a pipeline can keep one for as long as it runs unattended."
-      >
-        <template v-slot:actions>
-          <v-btn
-            v-if="canCreate"
-            color="primary"
-            prepend-icon="mdi-plus"
-            @click="openCreateDialog"
-          >
-            New token
-          </v-btn>
-        </template>
-
-        <template v-slot:subtitle>
-          Use a token with <code>UPDATECLI_UDASH_ACCESS_TOKEN</code>, or run
+      <div class="d-flex align-center flex-wrap ga-4 mb-6">
+        <p class="settings-description text-body-medium text-medium-emphasis mb-0">
+          API tokens let Updatecli publish reports without logging in. Unlike a session they
+          do not expire, so a pipeline can keep one for as long as it runs unattended. Use a
+          token with <code>UPDATECLI_UDASH_ACCESS_TOKEN</code>, or run
           <code>updatecli udash login</code> and paste it when prompted.
-        </template>
-      </PageTitle>
+        </p>
+        <v-spacer></v-spacer>
+        <v-btn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="mdi-plus"
+          @click="openCreateDialog"
+        >
+          New token
+        </v-btn>
+      </div>
 
       <!-- The token is shown once and cannot be recovered afterwards, so this has to
            be impossible to miss and must not disappear on its own. -->
@@ -65,7 +61,7 @@
 
         <div v-else-if="tokens.length === 0" class="text-center py-8">
           <v-icon size="96" class="text-medium-emphasis" aria-hidden="true">mdi-key-outline</v-icon>
-          <h3 class="text-headline-small mt-6 mb-2 font-weight-medium">No tokens yet</h3>
+          <h2 class="text-headline-small mt-6 mb-2 font-weight-medium">No tokens yet</h2>
           <p class="text-body-medium text-medium-emphasis">
             <template v-if="canCreate">
               Create one to let Updatecli publish reports from your pipelines.
@@ -190,20 +186,16 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
-  </v-container>
+  </div>
 </template>
 
 <script>
 import { apiFetch } from '@/composables/api';
 import { copyText } from '@/composables/clipboard';
 import { toLocalDate } from '@/composables/date';
-import PageTitle from '@/components/PageTitle.vue';
 
 export default {
   name: 'TokensView',
-  components: {
-    PageTitle,
-  },
   data: () => ({
     tokens: [],
     loading: true,
@@ -354,6 +346,12 @@ export default {
 </script>
 
 <style scoped>
+/* Wide enough to read, narrow enough to leave the button on the same line. */
+.settings-description {
+  flex: 1 1 320px;
+  max-width: 75ch;
+}
+
 /* Position the copy button in the top-right corner of the token block. */
 .token-block {
   position: relative;
