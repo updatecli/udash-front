@@ -22,7 +22,7 @@
     "@mdi/js": "^7.4.47",
     "chart.js": "^4.6.4",
     "highlight.js": "^11.13.0",
-    "js-yaml": "^5.6.1",
+    "js-yaml": "^5.6.2",
     "oidc-client-ts": "^3.5.0",
     "vue": "^3.5.48",
     "vue-chartjs": "^5.3.7",
